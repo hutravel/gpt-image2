@@ -18,7 +18,7 @@ export {
 export { submitAgentMessage, retryAgentMessage, editAgentRoundMessage, stopAgentResponse } from '../runtime/agentOrchestrator'
 export { createFavoriteCollection, renameFavoriteCollection, updateTasksFavoriteCollections, deleteFavoriteCollection } from '../runtime/favorites'
 export {
-  initStore, exportData, importData, clearData, setPresetImportedSettings, restoreExplicitPresetConfig, addImageFromFile, createInputImageFromFile, addImageFromUrl,
+  initStore, exportData, importData, clearData, setPresetImportedSettings, restoreExplicitPresetConfig, addImageFromFile, createInputImageFromFile, addImageFromUrl, createInputImageFromUrl,
   type ClearOptions, type ExportOptions, type ImportOptions,
 } from '../runtime/dataTransfer'
 export {

@@ -5,6 +5,7 @@ import type { pollCustomTaskResult } from './httpTemplate'
 import { shouldReturnBase64 } from './profileConfig'
 import { dataUrlToBlob } from '../lib/canvasImage'
 import { buildProfileApiUrl, readClientDevProxyConfig, shouldUseApiProxy } from '../lib/devProxy'
+import { getImageApiRelay } from '../lib/imageApiRelay'
 import {
   assertImageInputPayloadSize,
   callConcurrentImageRequests,
@@ -78,12 +79,13 @@ async function callModelImagesApi(opts: CallApiOptions, profile: ApiProfile, out
   }
 
   const proxyConfig = readClientDevProxyConfig()
+  const relay = getImageApiRelay(profile, supportsResponsesApi(profile.provider) && shouldUseApiProxy(profile.apiProxy, proxyConfig), apiVersion)
   const { controller, timer: timeoutId, dispose } = createTimedImageRequest(profile.timeout, opts.signal)
   try {
     const path = isEdit && (family === 'grok' || family === 'gemini') ? 'images/edits' : 'images/generations'
-    const response = await apiFetch(buildProfileApiUrl(profile, path, proxyConfig, supportsResponsesApi(profile.provider) && shouldUseApiProxy(profile.apiProxy, proxyConfig), apiVersion), {
+    const response = await apiFetch(relay ? relay.url(path) : buildProfileApiUrl(profile, path, proxyConfig, supportsResponsesApi(profile.provider) && shouldUseApiProxy(profile.apiProxy, proxyConfig), apiVersion), {
       method: 'POST',
-      headers,
+      headers: relay ? { ...relay.headers, ...(headers['Content-Type'] ? { 'Content-Type': headers['Content-Type'] } : {}) } : headers,
       cache: 'no-store',
       body: requestBody,
       signal: controller.signal,

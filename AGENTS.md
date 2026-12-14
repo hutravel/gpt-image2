@@ -230,3 +230,14 @@ else params = baseParams
 - `src/providers/profileConfig.ts` 包含多供应商配置，修改时注意向后兼容。
 - `src/lib/db.ts` 是 IndexedDB 封装层，修改 schema 时需升级 `DB_VERSION` 并处理 `onupgradeneeded`。
 - 修改完成后优先运行 `npm run build` 验证编译，再运行 `npm test` 验证测试；依赖有变化时运行 `npm run notices`。
+
+## 本仓库定制（Image Paint）
+
+本仓库基于上游 gpt-image-playground，界面品牌为 Image Paint。修改下列位置时注意与上游保持可合并：
+
+- **模式**：`AppMode` 为 `gallery | agent | square`，`square` 渲染 `src/components/PromptSquare.tsx`；顶栏只保留「画廊 / 广场」两个入口，Agent 代码保留但不提供入口。
+- **提示词广场**：`src/lib/promptSquareData.ts` 定义来源与本地数据地址，数据文件在 `public/data/prompts-*.json`，由 `scripts/sync-prompt-square-sources.mjs` 生成，不要手改生成结果。
+- **API 配置**：`src/components/settings/ForkApiSettings.tsx` 提供粘贴导入与接口、模型快捷设置，挂在 `ApiSettingsTab` 顶部；模型清单要通过 `getUnsupportedModelReason` 过滤，避免保存上游已拒收的旧模型。
+- **云函数转发**：`src/lib/imageApiRelay.ts` 在网页版没有部署代理时把图像请求转到云函数（`deploy/fc/index.py`），上游地址与密钥放在 `X-Target-Config`；流式请求一律直连。
+- **缩略图**：GIF 原图在 10 MB 以内直接作为缩略图存储以保留动画，`THUMBNAIL_VERSION` 变更会触发整体重建。
+- **文案**：定制的这几个组件同样使用 `src/locales/` 的中英词条，不要写死中文。

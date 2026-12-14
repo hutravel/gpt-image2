@@ -739,7 +739,7 @@ export async function createInputImageFromFile(file: File): Promise<InputImage |
 }
 
 /** 添加图片到输入（右键菜单、添加链接）—— 支持 data/blob/http URL */
-export async function addImageFromUrl(src: string): Promise<void> {
+export async function createInputImageFromUrl(src: string): Promise<InputImage> {
   const res = await apiFetch(src)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const blob = await res.blob()
@@ -750,5 +750,10 @@ export async function addImageFromUrl(src: string): Promise<void> {
   cacheImage(id, dataUrl)
   // 内容相同的图片共用一个 id，记录最近一次添加的链接
   if (isHttpUrl(src)) useStore.setState((s) => ({ imageSourceUrls: { ...s.imageSourceUrls, [id]: src } }))
-  useStore.getState().addInputImage({ id, dataUrl })
+  return { id, dataUrl }
+}
+
+/** 添加图片到输入（右键菜单、添加链接）—— 支持 data/blob/http URL */
+export async function addImageFromUrl(src: string): Promise<void> {
+  useStore.getState().addInputImage(await createInputImageFromUrl(src))
 }

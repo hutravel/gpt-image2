@@ -13,19 +13,15 @@ import { builtinAdapters, findProviderAdapter } from '../providers/registry'
 import { useStore, type SettingsTab } from '../store'
 import { getActiveApiProfile, normalizeSettings } from '../store/settingsSchema'
 import { CloseIcon, SettingsIcon } from './icons'
-import AboutSettingsTab from './settings/AboutSettingsTab'
-import AgentSettingsTab from './settings/AgentSettingsTab'
 import ApiSettingsTab from './settings/ApiSettingsTab'
 import AppearanceSettingsTab from './settings/AppearanceSettingsTab'
 import CustomProviderModal from './settings/CustomProviderModal'
 import DataSettingsTab, { DEFAULT_DATA_OPTIONS } from './settings/DataSettingsTab'
-import FontLicensesModal from './settings/FontLicensesModal'
 import GeneralSettingsTab from './settings/GeneralSettingsTab'
 import ModelListModal from './settings/ModelListModal'
 import ProfileImportUrlModal from './settings/ProfileImportUrlModal'
-import SettingsNavigation from './settings/SettingsNavigation'
+import SettingsNavigation, { HIDDEN_SETTINGS_TABS } from './settings/SettingsNavigation'
 import SkillSettingsSection from './settings/SkillSettingsSection'
-import SyncSettingsTab from './settings/SyncSettingsTab'
 import ZipDownloadRouteModal from './settings/ZipDownloadRouteModal'
 
 export default function SettingsModal() {
@@ -47,7 +43,6 @@ export default function SettingsModal() {
   draftRef.current = draft
   const [showZipDownloadRouteManager, setShowZipDownloadRouteManager] = useState(false)
   const [modelListProfile, setModelListProfile] = useState<(ApiProfile & { modelList?: CustomProviderDefinition['modelList']; customProvider?: CustomProviderDefinition | null }) | null>(null)
-  const [showFontLicenses, setShowFontLicenses] = useState(false)
   const [providerEditor, setProviderEditor] = useState<{ provider: CustomProviderDefinition | null } | null>(null)
   const [activeTab, setActiveTab] = useState<SettingsTab>('api')
   const [dataOptions, setDataOptions] = useState(DEFAULT_DATA_OPTIONS)
@@ -118,7 +113,9 @@ export default function SettingsModal() {
   }, [settings.saveLocationMode])
 
   useEffect(() => {
-    if (showSettings && settingsTabRequest) setActiveTab(settingsTabRequest)
+    if (!showSettings || !settingsTabRequest) return
+    // 隐藏的分页回落到 API 配置，避免其他入口（云同步、Agent 配置）打开空白页面
+    setActiveTab(HIDDEN_SETTINGS_TABS.includes(settingsTabRequest) ? 'api' : settingsTabRequest)
   }, [settingsTabRequest, showSettings])
 
   useLayoutEffect(() => {
@@ -263,7 +260,6 @@ export default function SettingsModal() {
             {t('common.settings')}
           </h3>
           <div className="flex items-center gap-3">
-            <span className="text-sm text-fg-faint font-mono select-none">v{__APP_VERSION__}</span>
             <button
               onClick={handleClose}
               className="modal-close"
@@ -294,13 +290,6 @@ export default function SettingsModal() {
 
               {activeTab === 'appearance' && <AppearanceSettingsTab draft={draft} commitSettings={commitSettings} />}
 
-              {activeTab === 'agent' && (
-                <AgentSettingsTab
-                  draft={draft}
-                  commitSettings={commitSettings}
-                />
-              )}
-
               {activeTab === 'api' && (
                 <ApiSettingsTab
                   draft={draft}
@@ -321,13 +310,6 @@ export default function SettingsModal() {
                 />
               )}
 
-              {activeTab === 'sync' && (
-                <SyncSettingsTab
-                  onBeforeSync={commitPendingDraft}
-                  onReloadSettings={reloadDraftFromStore}
-                />
-              )}
-
               {activeTab === 'data' && (
                 <DataSettingsTab
                   draft={draft}
@@ -339,7 +321,6 @@ export default function SettingsModal() {
 
               {activeTab === 'skill' && isTauri && <SkillSettingsSection />}
 
-              {activeTab === 'about' && <AboutSettingsTab onOpenFontLicenses={() => setShowFontLicenses(true)} />}
             </div>
           </div>
         </div>
@@ -363,12 +344,6 @@ export default function SettingsModal() {
           routes={draft.zipDownloadRoutes}
           onSetEnabled={setZipDownloadRouteEnabled}
           onClose={() => setShowZipDownloadRouteManager(false)}
-        />
-      )}
-
-      {showFontLicenses && (
-        <FontLicensesModal
-          onClose={() => setShowFontLicenses(false)}
         />
       )}
 

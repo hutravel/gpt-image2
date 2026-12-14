@@ -5,7 +5,7 @@ import { i18n, t, useLanguage } from '../lib/i18n'
 import type { AppMode } from '../types'
 import { useDialogLayer } from '../hooks/useDialogLayer'
 import { isTauri } from '../lib/platform'
-import { CheckIcon, CloseIcon, GithubIcon, HelpCircleIcon, LinkIcon } from './icons'
+import { CheckIcon, CloseIcon, HelpCircleIcon, LinkIcon } from './icons'
 
 interface HelpModalProps {
   appMode: AppMode
@@ -266,17 +266,6 @@ export default function HelpModal({ appMode, isFavoriteCollectionOverview = fals
           )}
         </div>
 
-        <div className="pt-4 border-t border-line flex justify-center">
-          <a
-            href="https://github.com/CookSleep/gpt_image_playground"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 text-sm font-medium text-fg-muted hover:text-fg transition-colors group"
-          >
-            <GithubIcon className="w-5 h-5 group-hover:scale-110 transition-transform" />
-            {t('common.authorHandle')}
-          </a>
-        </div>
       </div>
     </div>
   )

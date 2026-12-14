@@ -738,6 +738,28 @@ input[type="number"] {
   box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.35);
 }
 
+/* 任务提示词里的图片引用胶囊：缩略图 + 可读名称；名称来自 data-display-label，随界面语言变化 */
+.mention-image-thumbnail {
+  display: block;
+  width: 1.5em;
+  height: 1.5em;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.mention-image-label {
+  font-size: 0;
+  line-height: 1;
+}
+
+.mention-image-label::after {
+  content: attr(data-display-label);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
 /* 修复 iOS/Webkit 上带圆角的滚动容器内容/滚动条溢出的 bug */
 .ios-rounded-scroll-fix {
   isolation: isolate;

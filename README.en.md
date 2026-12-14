@@ -29,6 +29,17 @@ Supports text-to-image, reference-image editing, canvas annotations, mask editin
 
 > 💡 **Tip**: The Vercel demo runs on a `.dev` domain, which browsers restrict to HTTPS requests only. To connect to local or intranet HTTP APIs, use the GitHub Pages demo or self-host.
 
+## 🧩 Fork Customizations
+
+This repository is a customized fork of [gpt-image-playground](https://github.com/CookSleep/gpt_image_playground), branded as Image Paint. It keeps the following changes on top of upstream:
+
+- The second header entry is **Square**, a browsable prompt library whose prompts and reference images can be applied to the input with one click.
+- **Settings → API configuration** offers JSON / Base64 paste import plus shortcut pickers for the endpoint and the model list.
+- On the web build without a deployment proxy, OpenAI Images and native Google / xAI / ByteDance image requests are relayed through a cloud function to work around CORS restrictions on relay gateways.
+- GIF thumbnails keep the original file so list previews stay animated; copying one to the clipboard reports that only the first frame was copied.
+- `@Image N` references in task cards and task details render as a thumbnail plus label chip.
+- The Agent entry stays hidden while its code remains in place, so upstream updates keep applying.
+
 ---
 
 ## ❤️ Sponsors

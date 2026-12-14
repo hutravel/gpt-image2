@@ -60,6 +60,9 @@ const SETTINGS_TABS = [
   },
 ] as const
 
+// 本仓库不提供 Agent、云同步与关于入口，侧栏与设置页都不显示这三个分页
+export const HIDDEN_SETTINGS_TABS: readonly SettingsTab[] = ['agent', 'sync', 'about']
+
 interface SettingsNavigationProps {
   activeTab: SettingsTab
   onChange: (tab: SettingsTab) => void
@@ -70,7 +73,7 @@ export default function SettingsNavigation({ activeTab, onChange }: SettingsNavi
   return (
     <div className="w-full sm:w-56 shrink-0 flex flex-col border-b sm:border-b-0 sm:border-r border-line bg-fill-subtle">
       <nav className="flex-1 overflow-x-auto sm:overflow-y-auto custom-scrollbar p-3 space-x-1 sm:space-x-0 sm:space-y-1 flex sm:flex-col">
-        {SETTINGS_TABS.filter((tab) => tab.id !== 'skill' || isTauri).map((tab) => (
+        {SETTINGS_TABS.filter((tab) => (tab.id !== 'skill' || isTauri) && !HIDDEN_SETTINGS_TABS.includes(tab.id)).map((tab) => (
           <button
             key={tab.id}
             onClick={() => onChange(tab.id)}

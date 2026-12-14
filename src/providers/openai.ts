@@ -2,6 +2,7 @@ import { shouldReturnBase64 } from './profileConfig'
 import { DEFAULT_STREAM_PARTIAL_IMAGES, type ApiProfile, type ImageApiResponse, type ImageResponseItem, type ResponsesApiResponse, type ResponsesOutputItem, type TaskParams } from '../types'
 import { dataUrlToBlob, imageDataUrlToPngBlob, maskDataUrlToPngBlob } from '../lib/canvasImage'
 import { buildProfileApiUrl, readClientDevProxyConfig, shouldUseApiProxy } from '../lib/devProxy'
+import { getImageApiRelay } from '../lib/imageApiRelay'
 import {
   pickActualParams, isVectorOrAnimatedFormat, getByPath,
   type resolveImageSpec,
@@ -301,7 +302,10 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, ou
   const mime = MIME_MAP[params.output_format] || 'image/png'
   const proxyConfig = readClientDevProxyConfig()
   const useApiProxy = shouldUseApiProxy(profile.apiProxy, proxyConfig)
-  const requestHeaders = { Authorization: `Bearer ${profile.apiKey}` }
+  const relay = getImageApiRelay(profile, useApiProxy)
+  // 流式图像请求需要逐段读取响应，经云函数整段转发时一律直连
+  const effectiveRelay = profile.streamImages ? null : relay
+  const requestHeaders: Record<string, string> = effectiveRelay ? effectiveRelay.headers : { Authorization: `Bearer ${profile.apiKey}` }
 
   const { controller, timer: timeoutId, dispose } = createTimedImageRequest(profile.timeout, opts.signal)
 
@@ -368,7 +372,7 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, ou
         formData.append('markup', markupBlob, 'markup.png')
       }
 
-      response = await apiFetch(buildProfileApiUrl(profile, 'images/edits', proxyConfig, useApiProxy), {
+      response = await apiFetch(effectiveRelay ? effectiveRelay.url('images/edits') : buildProfileApiUrl(profile, 'images/edits', proxyConfig, useApiProxy), {
         method: 'POST',
         headers: requestHeaders,
         cache: 'no-store',
@@ -393,7 +397,7 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, ou
         body.partial_images = getStreamPartialImages(profile)
       }
 
-      response = await apiFetch(buildProfileApiUrl(profile, 'images/generations', proxyConfig, useApiProxy), {
+      response = await apiFetch(effectiveRelay ? effectiveRelay.url('images/generations') : buildProfileApiUrl(profile, 'images/generations', proxyConfig, useApiProxy), {
         method: 'POST',
         headers: {
           ...requestHeaders,

@@ -3,13 +3,12 @@ import type { ApiProfile, AppSettings, CustomProviderDefinition, ReasoningEffort
 import { REASONING_EFFORT_VALUES } from '../../types'
 import { DEFAULT_SVG_MODEL, getImageModelFamily, isGeminiTextModel, isGptImage26PlusModel, partitionSupportedModels, usesNativeGeminiTextApi } from '../../domain/image'
 import { normalizeStreamPartialImages } from '../../lib/defaultApiUrl'
-import { getProfileModelListCheckRole } from '../../lib/modelSupportHelpers'
 import { isTauri } from '../../lib/platform'
 import { getPresetProfileDescription, isPresetConfigOnlyEnabled, isPresetProviderDeletionPrevented, isPresetProviderLocked } from '../../lib/presetConfig'
 import { getApiProfileDisplayName } from '../../lib/profileDisplay'
 import { getApiProviderDisplayLabel } from '../../lib/providerDisplay'
 import { applyCustomProviderDeletion } from '../../lib/settingsActions'
-import { DEFAULT_IMAGES_MODEL, DEFAULT_RESPONSES_MODEL, getCustomProviderDefinition, resolveApiProfileModel, shouldReturnBase64, splitModelList, switchApiProfileProvider } from '../../providers/profileConfig'
+import { DEFAULT_IMAGES_MODEL, getCustomProviderDefinition, resolveApiProfileModel, shouldReturnBase64, splitModelList, switchApiProfileProvider } from '../../providers/profileConfig'
 import { builtinAdapters } from '../../providers/registry'
 import type { ProviderAdapter } from '../../providers/types'
 import { useStore } from '../../store'
@@ -21,11 +20,15 @@ import { PasswordInput } from '../PasswordInput'
 import Select from '../Select'
 import { Switch } from '../Switch'
 import ApiProfileList from './ApiProfileList'
-import ModelIdInput from './ModelIdInput'
+import ForkApiSettings from './ForkApiSettings'
 import { SETTING_INPUT_CLASS, SETTING_NUMBER_SM_CLASS, SETTING_SELECT_MD_CLASS, SETTING_SELECT_SM_CLASS, SETTING_SELECT_WRAPPER_CLASS, SettingRow } from './settingFields'
 import { i18n, t, translateMessage, useLanguage } from '../../lib/i18n'
 
 const ADD_CUSTOM_PROVIDER_VALUE = ''
+
+// 服务商下拉沿用本仓库既有的四个内置服务商；上游新增的 new-api、sub2api 与 fal 不在列表内，
+// 已有的对应配置仍会显示当前服务商，便于切走。
+const VISIBLE_PROVIDER_IDS = ['openai', 'google', 'xai', 'bytedance']
 
 interface ApiSettingsTabProps {
   draft: AppSettings
@@ -74,13 +77,19 @@ export default function ApiSettingsTab({
   const showSvgModel = !activeProfile.codexCli && (configuredModels.some(isGptImage26PlusModel)
     || isResponsesProfile && isGptImage26PlusModel(activeProfile.imageGenerationModel || DEFAULT_IMAGES_MODEL))
   const removalLocation = isTauri ? t('apiSettingsTab.locally') : t('apiSettingsTab.inTheBrowser')
-  const modelFieldLabel = isResponsesProfile && activeProfile.provider !== 'new-api' ? t('apiSettingsTab.textModelId') : t('common.modelId')
 
-  const defaultProviderOrder = [...builtinAdapters.keys(), ...draft.customProviders.map((p) => p.id)]
+  const visibleProviderIds = VISIBLE_PROVIDER_IDS.includes(activeProfile.provider)
+    ? VISIBLE_PROVIDER_IDS
+    : [...VISIBLE_PROVIDER_IDS, activeProfile.provider]
+  const visibleAdapters = visibleProviderIds.flatMap((id) => {
+    const item = builtinAdapters.get(id)
+    return item ? [item] : []
+  })
+  const defaultProviderOrder = [...visibleAdapters.map((item) => item.id), ...draft.customProviders.map((p) => p.id)]
   const providerOrder = draft.providerOrder || defaultProviderOrder
 
   const unorderedProviderOptions = [
-    ...Array.from(builtinAdapters.values(), (item) => ({
+    ...visibleAdapters.map((item) => ({
       label: item.id === 'openai' ? t('apiSettingsTab.openaiCompatibleApi') : getApiProviderDisplayLabel(draft, item.id),
       value: item.id,
       draggable: true,
@@ -224,6 +233,15 @@ export default function ApiSettingsTab({
           />
         )}
       </div>
+
+      <ForkApiSettings
+        draft={draft}
+        activeProfile={activeProfile}
+        locked={presetConfigOnly || activeProfileLocked}
+        commitSettings={commitSettings}
+        updateActiveProfile={updateActiveProfile}
+        showToast={showToast}
+      />
 
       <div className="block">
         <span className="mb-1.5 block text-sm text-fg-secondary">{t('apiSettingsTab.configurationName')}</span>
@@ -370,58 +388,6 @@ export default function ApiSettingsTab({
           </div>
         </div>
       )}
-
-      <div className="block">
-        <div className="mb-1.5 flex items-center justify-between gap-3 text-sm text-fg-secondary">
-          <span>{modelFieldLabel}</span>
-          {features.modelList && (
-            <button type="button" disabled={activeProfileLocked} onClick={(event) => {
-              event.currentTarget.focus()
-              onOpenModelList()
-            }}
-              className="text-xs text-blue-500 hover:text-blue-600 disabled:opacity-50">{t('common.fetchModelList')}</button>
-          )}
-        </div>
-        <ModelIdInput
-          key={`${activeProfile.id}-model`}
-          aria-label={modelFieldLabel}
-          value={activeProfile.model}
-          onChange={(value) => updateActiveProfile({ model: value })}
-          onBlur={(value) => {
-            updateActiveProfile({ model: value }, true)
-            confirmUnsupportedModels(modelFieldLabel, splitModelList(value), getProfileModelListCheckRole(activeProfile), (supported) => {
-              updateActiveProfile({ model: supported.join(', ') }, true, activeProfileId)
-            })
-          }}
-          disabled={activeProfileLocked}
-          placeholder={defaultModel}
-        />
-        <div data-selectable-text className="mt-1.5 text-xs leading-relaxed text-fg-muted">
-          {activeProfile.provider === 'fal' ? (
-            <MarkdownRenderer
-              content={t('apiSettingsTab.supportsGptImageHttpsFalAiExplore')}
-            />
-          ) : activeProfile.provider === 'google' ? (
-            <Trans i18n={i18n} i18nKey="apiSettingsTab.googleModelsDescription" values={{ defaultModel }} components={{ code: inlineCode }} />
-          ) : activeProfile.provider === 'new-api' && isResponsesProfile ? (
-            <Trans i18n={i18n} i18nKey="apiSettingsTab.newApiResponsesModelsDescription" values={{ defaultModel: DEFAULT_RESPONSES_MODEL }} components={{ code: inlineCode }} />
-          ) : activeProfile.provider === 'new-api' ? (
-            <>{t('apiSettingsTab.supportsGptImageGeminiGrokAndSeedream')}</>
-          ) : !features.openAICompatible ? (
-            <Trans i18n={i18n} i18nKey="apiSettingsTab.nonOpenAiModelsDescription" values={{ defaultModel }} components={{ code: inlineCode }} />
-          ) : activeCustomProvider ? (
-            <Trans i18n={i18n} i18nKey="apiSettingsTab.customProviderModelsDescription" values={{ providerName: getApiProviderDisplayLabel(draft, activeProfile.provider) }} components={{ code: inlineCode }} />
-          ) : isResponsesProfile ? (
-            <Trans i18n={i18n} i18nKey="apiSettingsTab.responsesModelsDescription" values={{ defaultModel: DEFAULT_RESPONSES_MODEL }} components={{ code: inlineCode }} />
-          ) : (
-            <>{t('apiSettingsTab.supportsGptImageGeminiGrokAndSeedream2')}</>
-          )}
-          {t('apiSettingsTab.separateMultipleModelsWithCommasSwitchBetween')}
-          {features.apiModes.includes('responses') && (
-            <Trans i18n={i18n} i18nKey="apiSettingsTab.modelUrlParamHint" components={{ code: inlineCode }} />
-          )}
-        </div>
-      </div>
 
       {showReasoningEffort && (
         <SettingRow

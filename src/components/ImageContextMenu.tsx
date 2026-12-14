@@ -110,8 +110,8 @@ export default function ImageContextMenu() {
     e.stopPropagation()
     setMenuInfo(null)
     try {
-      await copyImageSourceToClipboard(getOriginalImageSrc())
-      showToast(t('imageContextMenu.imageCopied'), 'success')
+      const downgradedFromGif = await copyImageSourceToClipboard(getOriginalImageSrc())
+      showToast(t(downgradedFromGif ? 'imageContextMenu.gifCopiedAsFirstFrame' : 'imageContextMenu.imageCopied'), 'success')
     } catch (err) {
       console.error(err)
       showToast(getClipboardFailureMessage(t('common.copyFailed'), err), 'error')

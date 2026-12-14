@@ -479,7 +479,7 @@ export const useStore = create<AppState>()(
       appMode: 'gallery',
       setAppMode: (appMode) => {
         if (appMode === 'agent' && get().appMode === 'agent') return
-        if (appMode === 'gallery') {
+        if (appMode !== 'agent') {
           const state = get()
           const agentInputDrafts = saveActiveAgentInputDrafts(state)
           const galleryInputDraft = saveGalleryInputDraft(state)
@@ -491,7 +491,7 @@ export const useStore = create<AppState>()(
             selectedTaskIds: [],
             selectedFavoriteCollectionIds: [],
             agentEditingRoundId: null,
-            ...(state.appMode === 'agent' ? restoreGalleryInputDraftState(galleryInputDraft) : {}),
+            ...(state.appMode !== 'gallery' ? restoreGalleryInputDraftState(galleryInputDraft) : {}),
           }))
           return
         }

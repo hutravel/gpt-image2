@@ -1,5 +1,6 @@
 import type { ApiProfile } from '../types'
 import { buildProfileApiUrl, readClientDevProxyConfig, shouldUseApiProxy } from '../lib/devProxy'
+import { getImageApiRelay } from '../lib/imageApiRelay'
 import { isRecord } from '../lib/isRecord'
 import { t } from '../i18n'
 import { isEventStreamResponse, readJsonServerSentEvents } from '../lib/serverSentEvents'
@@ -10,18 +11,28 @@ export function cleanGeminiModel(model: string) {
 }
 
 export function buildGeminiEndpointUrl(profile: ApiProfile, stream = false) {
+  return buildGeminiRequest(profile, stream).url
+}
+
+export function buildGeminiRequest(profile: ApiProfile, stream = false): { url: string, headers: Record<string, string> } {
   const proxyConfig = readClientDevProxyConfig()
   const useApiProxy = profile.provider === 'new-api' && shouldUseApiProxy(profile.apiProxy, proxyConfig)
+  // 云函数整段回传响应，流式请求经它转发会被当成非流式解析，因此流式一律直连
+  const relay = stream ? null : getImageApiRelay(profile, useApiProxy, 'v1beta')
   const model = cleanGeminiModel(profile.model)
   const action = stream ? ':streamGenerateContent?alt=sse' : ':generateContent'
-  return buildProfileApiUrl(profile, `models/${encodeURIComponent(model)}${action}`, proxyConfig, useApiProxy, 'v1beta')
+  const path = `models/${encodeURIComponent(model)}${action}`
+  if (!relay) {
+    return {
+      url: buildProfileApiUrl(profile, path, proxyConfig, useApiProxy, 'v1beta'),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': profile.apiKey },
+    }
+  }
+  return { url: relay.url(path), headers: { 'Content-Type': 'application/json', ...relay.headers } }
 }
 
 export function createGeminiHeaders(profile: ApiProfile): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    'x-goog-api-key': profile.apiKey,
-  }
+  return buildGeminiRequest(profile).headers
 }
 
 export function parseImageDataUrl(dataUrl: string): { mimeType: string; data: string } | null {

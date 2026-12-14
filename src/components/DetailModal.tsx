@@ -11,6 +11,7 @@ import { copyImageSourceToClipboard, copyTextToClipboard, getClipboardFailureMes
 import { isAgentTaskPromptPending } from '../lib/taskPromptDisplay'
 import { getTaskLifecycle, getTaskOutputSlots } from '../lib/taskState'
 import { getImageComments, getTaskPromptText, replaceImageMentionsForApi } from '../lib/promptImageMentions'
+import TaskPromptMentions from './TaskPromptMentions'
 import { isTauri } from '../lib/platform'
 import { CloseIcon, CopyIcon, EditIcon, FavoriteIcon, InfoCircleIcon, TrashIcon } from './icons'
 import { TooltipButton } from './TooltipButton'
@@ -291,7 +292,9 @@ export default function DetailModal() {
                 </div>
               ) : (
                 <p className="text-sm text-fg-body leading-relaxed whitespace-pre-wrap mb-4">
-                  {displayedPrompt || t('common.noPrompt')}
+                  {task.prompt.trim()
+                    ? <TaskPromptMentions prompt={task.prompt} inputImageIds={task.inputImageIds} prefix={task.promptHints?.prefix} suffix={task.promptHints?.suffix} />
+                    : t('common.noPrompt')}
                 </p>
               )}
               {showRevisedPrompt && currentRevisedPrompt && (

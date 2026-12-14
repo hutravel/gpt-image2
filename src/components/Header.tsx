@@ -198,24 +198,18 @@ export default function Header() {
               {showFavoriteCollectionTitle ? (
                 <>
                   <span className="min-w-0 truncate text-[17px] font-bold tracking-tight text-fg sm:hidden">{favoriteCollectionTitle}</span>
-                  <a
-                    href="https://github.com/CookSleep/gpt_image_playground"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <span
                     className="hidden text-lg font-bold tracking-tight text-fg transition-colors hover:text-fg-secondary sm:inline"
                   >
                     {t('common.appName')}
-                  </a>
+                  </span>
                 </>
               ) : (
-                <a
-                  href="https://github.com/CookSleep/gpt_image_playground"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <span
                   className="text-[17px] sm:text-lg font-bold tracking-tight text-fg hover:text-fg-secondary transition-colors"
                 >
                   {t('common.appName')}
-                </a>
+                </span>
               )}
               {/* 透明伪元素把点击区域扩大到 32px 以上，外观不变 */}
               {hasUpdate && latestRelease && (
@@ -288,10 +282,10 @@ export default function Header() {
             </button>
             <button
               type="button"
-              onClick={() => setAppMode('agent')}
-              className={`px-4 py-1.5 rounded-lg text-sm transition-colors ${appMode === 'agent' ? 'raised text-fg font-medium' : 'text-fg-muted hover:text-fg'}`}
+              onClick={() => setAppMode('square')}
+              className={`px-4 py-1.5 rounded-lg text-sm transition-colors ${appMode === 'square' ? 'raised text-fg font-medium' : 'text-fg-muted hover:text-fg'}`}
             >
-              {t('common.agent')}
+              {t('header.square')}
             </button>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -371,10 +365,10 @@ export default function Header() {
             </button>
             <button
               type="button"
-              onClick={() => setAppMode('agent')}
-              className={`px-4 py-1.5 rounded-lg text-sm transition-colors ${appMode === 'agent' ? 'raised text-fg font-medium' : 'text-fg-muted hover:text-fg'}`}
+              onClick={() => setAppMode('square')}
+              className={`px-4 py-1.5 rounded-lg text-sm transition-colors ${appMode === 'square' ? 'raised text-fg font-medium' : 'text-fg-muted hover:text-fg'}`}
             >
-              {t('common.agent')}
+              {t('header.square')}
             </button>
           </div>
         </div>

@@ -22,6 +22,7 @@ import Header from './components/Header'
 import SearchBar from './components/SearchBar'
 import TaskGrid from './components/TaskGrid'
 import AgentWorkspace from './components/AgentWorkspace'
+import PromptSquare from './components/PromptSquare'
 import InputBar from './components/InputBar'
 import DetailModal from './components/DetailModal'
 import Lightbox from './components/Lightbox'
@@ -256,6 +257,8 @@ export default function App() {
         <Header />
         {appMode === 'agent' ? (
           <AgentWorkspace />
+        ) : appMode === 'square' ? (
+          <PromptSquare />
         ) : (
           <main data-home-main data-drag-select-surface className="pb-48">
             <div className="safe-area-x max-w-7xl mx-auto">
@@ -265,7 +268,7 @@ export default function App() {
           </main>
         )}
       </div>
-      <InputBar key={`input-${privacyModeEpoch}`} />
+      {appMode === 'gallery' && <InputBar key={`input-${privacyModeEpoch}`} />}
       <DetailModal key={`detail-${privacyModeEpoch}`} />
       <Lightbox key={`lightbox-${privacyModeEpoch}`} />
       <SettingsModal key={`settings-${settingsModalEpoch}`} />

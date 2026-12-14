@@ -11,7 +11,7 @@ import { getParamDisplay, ActualValueBadge } from '../lib/paramDisplay'
 import { getApiProfileDisplayName } from '../lib/profileDisplay'
 import { DEFAULT_FAL_MODEL, DEFAULT_IMAGES_MODEL } from '../providers/profileConfig'
 import { isAgentTaskPromptPending } from '../lib/taskPromptDisplay'
-import { getTaskPromptText } from '../lib/promptImageMentions'
+import TaskPromptMentions from './TaskPromptMentions'
 import { CheckIcon, CloseIcon, CodeIcon, EditIcon, ExclamationIcon, FavoriteIcon, HistoryIcon, ImageIcon, RefreshIcon, SparklesIcon, SpinnerIcon, TransparentBgIcon, TrashIcon } from './icons'
 import { TooltipButton } from './TooltipButton'
 import { t, useLanguage } from '../lib/i18n'
@@ -308,7 +308,9 @@ export default function TaskCard({
               </div>
             ) : (
               <p className="text-sm text-fg-body leading-relaxed line-clamp-3">
-                {getTaskPromptText(task.prompt, task.inputImageIds.length) || t('common.noPrompt')}
+                {task.prompt.trim()
+                  ? <TaskPromptMentions prompt={task.prompt} inputImageIds={task.inputImageIds} />
+                  : t('common.noPrompt')}
               </p>
             )}
           </div>
