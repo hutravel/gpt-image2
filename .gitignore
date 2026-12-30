@@ -1,5 +1,10 @@
 node_modules/
 dist/
+# 本地安装与调试产生的临时文件
+.npm-cache/
+*.log
+vitest-run.*
+__pycache__/
 dev-proxy.config.json
 .wrangler/
 .env.local
