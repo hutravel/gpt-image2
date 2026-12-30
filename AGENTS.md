@@ -234,11 +234,54 @@ else params = baseParams
 
 ## 本仓库定制（Image Paint）
 
-本仓库基于上游 gpt-image-playground，界面品牌为 Image Paint。修改下列位置时注意与上游保持可合并：
+本仓库基于上游 gpt-image-playground，界面品牌为 Image Paint。**每次合入上游新版本后，逐条核对下列定制仍然生效**（这些是本仓库相对上游的全部差异；上游改动覆盖掉的要重新应用，不要直接 `--theirs`）：
 
-- **模式**：`AppMode` 为 `gallery | agent | square`，`square` 渲染 `src/components/PromptSquare.tsx`；顶栏只保留「画廊 / 广场」两个入口，Agent 代码保留但不提供入口。
-- **提示词广场**：`src/lib/promptSquareData.ts` 定义来源与本地数据地址，数据文件在 `public/data/prompts-*.json`，由 `scripts/sync-prompt-square-sources.mjs` 生成，不要手改生成结果。
-- **API 配置**：`src/components/settings/ForkApiSettings.tsx` 提供粘贴导入与接口、模型快捷设置，挂在 `ApiSettingsTab` 顶部；模型清单要通过 `getUnsupportedModelReason` 过滤，避免保存上游已拒收的旧模型。
+### 品牌与元信息
+
+- 品牌名 Image Paint：`index.html` 的 `<title>` / `apple-mobile-web-app-title`，`public/manifest.webmanifest` 的 `name` / `short_name` / `description`。
+- 不采用上游的 SEO 元数据（`index.html` 的 canonical / og / hreflang 指向上游域名），也不引入上游的 `en/index.html` 静态入口、`public/og-preview*.jpg`、`public/robots.txt`、`public/sitemap.xml` 及 `vite.config.ts` 的 en 入口。
+- 版本号统一 `X.Y.Z-fork.1`：`package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`；`public/sw.js` 的 `CACHE_NAME` 为 `gpt-image-playground-vX.Y-fork`，`APP_SHELL` 不含 `./en/index.html`。
+- 顶栏不展示指向上游 GitHub 的链接，`HelpModal` 移除 GitHub 链接；`deploy.yml` 为 push 到 main 即部署；`RELEASE.md` 按 fork 格式写。
+
+### 模式与顶栏
+
+- `AppMode` 为 `gallery | agent | square`，`square` 渲染 `src/components/PromptSquare.tsx`；顶栏只保留「画廊 / 广场」两个入口；Agent 入口隐藏但代码保留（不要删上游 agent 代码，方便后续合并）。
+- 顶栏右上角不显示「下载客户端」按钮（上游 `Header.tsx` 的 `SHOW_CLIENT_DOWNLOAD` 下载入口要删掉）；PWA「安装为应用」按钮条件为 `!isTauri && !isPwaInstalled`。
+- 安装行为统一走 `src/lib/pwaInstall.ts` 的 `promptPwaInstall()`：有 `beforeinstallprompt` 时触发浏览器安装提示，否则弹出与顶栏一致的手动安装说明。公告里 `action.install: true` 的按钮（`public/announcements.json` 中 `2026-10-desktop-client` 的「下载客户端」）同样调用它，不再跳转外部链接。
+
+### 设置弹框
+
+- 隐藏 `agent` / `sync` / `about` 分页：`src/components/settings/SettingsNavigation.tsx` 的 `HIDDEN_SETTINGS_TABS`；`SettingsModal.tsx` 打开隐藏分页时回落到 `api`，并去掉标题栏版本号。
+- API 配置（`src/components/settings/ApiSettingsTab.tsx`）：
+  - 顶部挂 `ForkApiSettings`（粘贴 JSON / Base64 导入 + 接口、模型快捷设置）。
+  - 不展示 API URL、API Key、API 接口（apiMode）、配置名称输入框——配置统一通过 Base64 导入更新；`apiMode` 在 ForkApiSettings 的接口弹窗里设置。
+  - 服务商下拉只保留四项内置：`openai` / `google` / `xai` / `bytedance`（`VISIBLE_PROVIDER_IDS`），上游新增的 `new-api` / `sub2api` / `fal` 不显示。
+  - 「在输入框模型列表中展示」开关放在服务商类型下方。
+  - 模型清单要通过 `getUnsupportedModelReason` 过滤，避免保存上游已拒收的旧模型。
+- 习惯配置（`GeneralSettingsTab.tsx`）：隐藏「Agent 对话」区块（自动滚动、公式输出提示）、「重试方式」（`retryMode`）、「详情与全屏显示跨任务切换条」（`showTaskNavigationBar`）。
+- 外观配置（`AppearanceSettingsTab.tsx`）：隐藏「代码字体」（`monoFont`），只保留界面字体。
+
+### 输入框
+
+- placeholder 样式：`输入想法或上传参考，[@] 添加主体`——内嵌圆形 `@` 按钮（点击打开参考图文件选择，达到参考图上限置灰）；词条为 `inputBar.placeholderPrefix` / `placeholderSuffix` / `uploadReferenceImage`。
+- `@` 图片引用胶囊：`src/lib/contentEditableMentions.ts` 的 `getImageMentionTagHtml`（缩略图 + 当前语言名称）；`src/components/input/PromptMentionEditor.tsx` 在下拉选择、`insertImageMention`、重渲染时都用它；悬停胶囊显示 220×168 大图预览（portal），点击胶囊打开灯箱；CSS `.mention-tag.mention-image-tag` 在 `src/index.css`。
+- 尚未移植的 v0.9.5 定制（需要时再补）：参考图悬停按钮「编辑参考图」（替换参考图 / 添加遮罩弹窗）、替换参考图文件选择、拖拽 `input-images:` 上限校验。
+
+### 提示词广场
+
+- `src/components/PromptSquare.tsx` + `src/lib/promptSquareData.ts`；数据在 `public/data/prompts-*.json`，由 `scripts/sync-prompt-square-sources.mjs` 生成，不要手改。
+- 更新数据时运行该脚本（本机 `raw.githubusercontent.com` 不通时可通过镜像转发 fetch 请求）；MeiGen 分片数量随条数变化时同步 `PROMPT_SOURCES` 的 `chunkUrls`。
+
+### 云函数转发、缩略图与文案
+
 - **云函数转发**：`src/lib/imageApiRelay.ts` 在网页版没有部署代理时把图像请求转到云函数（`deploy/fc/index.py`），上游地址与密钥放在 `X-Target-Config`；流式请求一律直连。
 - **缩略图**：GIF 原图在 10 MB 以内直接作为缩略图存储以保留动画，`THUMBNAIL_VERSION` 变更会触发整体重建。
+- **任务提示词胶囊**：任务卡片 / 详情的 `@图N` 由 `src/components/TaskPromptMentions.tsx` 渲染为缩略图 + 名称胶囊。
 - **文案**：定制的这几个组件同样使用 `src/locales/` 的中英词条，不要写死中文。
+
+### 合并上游的流程
+
+1. 用 `git merge-tree --write-tree --messages HEAD upstream/main` 预演冲突。
+2. 冲突通常在 `RELEASE.md`、`index.html`、`package.json`、`package-lock.json`、`public/manifest.webmanifest`、`public/sw.js`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 以及上游同时改动的组件；按上述清单逐条确认 fork 定制保留。
+3. 合并后核对：`tsc -b`、`npm run build`、`vitest run --no-file-parallelism`（本机并发容易 flaky），并运行 dev server 人工检查设置弹框、输入框、顶栏、广场。
+4. 合并前后对比测试失败列表，确认没有新增失败（存在因云函数转发 / fork 定制导致的既有失败，如 API 请求 URL 断言、DetailModal / SettingsModal 断言）。

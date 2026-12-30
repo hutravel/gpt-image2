@@ -34,10 +34,13 @@ Supports text-to-image, reference-image editing, canvas annotations, mask editin
 This repository is a customized fork of [gpt-image-playground](https://github.com/CookSleep/gpt_image_playground), branded as Image Paint. It keeps the following changes on top of upstream:
 
 - The second header entry is **Square**, a browsable prompt library whose prompts and reference images can be applied to the input with one click.
-- **Settings → API configuration** offers JSON / Base64 paste import plus shortcut pickers for the endpoint and the model list.
+- **Settings → API configuration** offers JSON / Base64 paste import plus shortcut pickers for the endpoint and the model list; API URL, API Key, API endpoint and configuration name fields are hidden, with configurations updated through Base64 import.
+- The settings dialog hides the Agent, Cloud Sync and About tabs; General preferences hide Agent chat, Retry behavior and the detail/full-screen task navigation bar; Appearance hides the code font option.
 - On the web build without a deployment proxy, OpenAI Images and native Google / xAI / ByteDance image requests are relayed through a cloud function to work around CORS restrictions on relay gateways.
+- `@` image references in the input render as a thumbnail plus label chip with a hover preview and click-to-lightbox; the placeholder keeps the “describe an idea or upload a reference, @ add a subject” layout.
 - GIF thumbnails keep the original file so list previews stay animated; copying one to the clipboard reports that only the first frame was copied.
 - `@Image N` references in task cards and task details render as a thumbnail plus label chip.
+- The header hides the desktop client download button; the announcement’s “Download client” button uses the same PWA install flow as the header’s “Install app” button.
 - The Agent entry stays hidden while its code remains in place, so upstream updates keep applying.
 
 ---
