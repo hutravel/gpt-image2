@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { t, useLanguage } from '../../lib/i18n'
-import type { AgentConversation } from '../../types'
+import type { AgentConversation, InputImage } from '../../types'
 import { useStore } from '../../store'
 import { getAgentInputHistory } from '../../lib/agentConversationState'
 import { ensureImageCached, getCachedImage } from '../../lib/imageCache'
 import { formatMentionDisplayLabel, formatPromptMentionsForDisplay, getAtImageQuery, getImageMentionLabel, getPromptIndexFromVisibleIndex, getPromptMentionParts, getSelectedTextMentionLabel, imageMentionMatches, insertImageMentionAtVisibleRange, insertTextMentionAtVisibleRange, isCursorInSelectedImageMention, stripImageMentionMarkers } from '../../lib/promptImageMentions'
 import { collectAgentRoundOutputImageSlots } from '../../lib/agentImageReferences'
-import { getContentEditableCursor, getContentEditablePlainText, getContentEditableSelection, getMentionTagHtml, setContentEditableCursor, setContentEditableSelection, syncMentionTagSelection } from '../../lib/contentEditableMentions'
+import { getContentEditableCursor, getContentEditablePlainText, getContentEditableSelection, getImageMentionTagHtml, getMentionTagHtml, setContentEditableCursor, setContentEditableSelection, syncMentionTagSelection } from '../../lib/contentEditableMentions'
 import { useVisibleTasks } from '../../hooks/usePrivacyMode'
 import { CloseIcon, CollapseIcon, ExpandIcon } from '../icons'
 import { TooltipButton } from '../TooltipButton'
@@ -65,11 +66,13 @@ interface Props {
   promptPlaceholder: string
   canSubmit: boolean
   onSubmit: () => void
+  onUploadImage?: () => void
+  uploadDisabled?: boolean
 }
 
 export default function PromptMentionEditor({
   ref, imagesRef, activeAgentConversation, isMobile, mobileCollapsed, promptExpanded,
-  onToggleExpanded, promptPlaceholder, canSubmit, onSubmit,
+  onToggleExpanded, promptPlaceholder, canSubmit, onSubmit, onUploadImage, uploadDisabled = false,
 }: Props) {
   const language = useLanguage()
   const prompt = useStore((s) => s.prompt)
@@ -78,12 +81,14 @@ export default function PromptMentionEditor({
   const tasks = useVisibleTasks()
   const agentEditingRoundId = useStore((s) => s.agentEditingRoundId)
   const enterSubmit = useStore((s) => s.settings.enterSubmit)
+  const setLightboxImageId = useStore((s) => s.setLightboxImageId)
   const textareaRef = useRef<HTMLDivElement>(null)
   const prevHeightRef = useRef(42)
   const [isSingleLine, setIsSingleLine] = useState(true)
   const [promptCanExpand, setPromptCanExpand] = useState(false)
   const [atImageMenuIndex, setAtImageMenuIndex] = useState(0)
   const [atImageMenuDismissed, setAtImageMenuDismissed] = useState(false)
+  const [imageMentionPreview, setImageMentionPreview] = useState<{ image: InputImage; left: number; top: number } | null>(null)
   const isUserInputRef = useRef(false)
   const isComposingRef = useRef(false)
   const [cursorPos, setCursorPos] = useState(0)
@@ -99,6 +104,29 @@ export default function PromptMentionEditor({
     syncMentionTagSelection(el)
     setPrompt(getContentEditablePlainText(el))
   }, [setPrompt])
+  const showImageMentionPreview = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    const tag = (event.target as HTMLElement).closest<HTMLElement>('.mention-image-tag')
+    if (!tag || !textareaRef.current?.contains(tag)) return
+    const image = inputImages.find((inputImage) => inputImage.id === tag.dataset.imageId)
+    if (!image) return
+
+    const tagRect = tag.getBoundingClientRect()
+    const previewWidth = 220
+    const previewHeight = 168
+    const previewGap = 8
+    const previewLeft = Math.min(Math.max(tagRect.left, 8), window.innerWidth - previewWidth - 8)
+    const hasSpaceAbove = tagRect.top >= previewHeight + previewGap + 8
+    const previewTop = hasSpaceAbove
+      ? tagRect.top - previewHeight - previewGap
+      : Math.min(tagRect.bottom + previewGap, window.innerHeight - previewHeight - 8)
+    setImageMentionPreview({ image, left: previewLeft, top: previewTop })
+  }, [inputImages])
+  const hideImageMentionPreview = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    const tag = (event.target as HTMLElement).closest<HTMLElement>('.mention-image-tag')
+    const nextTag = (event.relatedTarget as HTMLElement | null)?.closest<HTMLElement>('.mention-image-tag')
+    if (tag && tag === nextTag) return
+    setImageMentionPreview(null)
+  }, [])
   const visiblePrompt = stripImageMentionMarkers(prompt)
   const agentOutputImageOptions = useMemo<Extract<AtImageOption, { type: 'agent-output' }>[]>(() => {
     if (!activeAgentConversation) return []
@@ -147,10 +175,14 @@ export default function PromptMentionEditor({
 
     const mentionText = option.type === 'input' ? getImageMentionLabel(option.imageIndex) : option.insertText
     const nextCursor = query.start + mentionText.length
+    const displayLabel = formatMentionDisplayLabel(mentionText, language)
+    const mentionHtml = option.type === 'input' && inputImages[option.imageIndex]
+      ? getImageMentionTagHtml(inputImages[option.imageIndex], option.imageIndex, displayLabel)
+      : getMentionTagHtml(displayLabel, getSelectedTextMentionLabel(mentionText))
     if (el) {
       el.focus()
       setContentEditableSelection(el, query.start, cursor)
-      if (document.execCommand('insertHTML', false, getMentionTagHtml(formatMentionDisplayLabel(mentionText, language), getSelectedTextMentionLabel(mentionText)))) {
+      if (document.execCommand('insertHTML', false, mentionHtml)) {
         setContentEditableCursor(el, nextCursor)
         syncPromptFromContentEditable()
         return
@@ -168,7 +200,7 @@ export default function PromptMentionEditor({
         setContentEditableCursor(textareaRef.current, next.cursor)
       }
     }, 0)
-  }, [atImageSourceCount, language, prompt, setPrompt, syncPromptFromContentEditable])
+  }, [atImageSourceCount, inputImages, language, prompt, setPrompt, syncPromptFromContentEditable])
 
   const insertPromptTextAtSelection = useCallback((text: string) => {
     const el = textareaRef.current
@@ -216,7 +248,11 @@ export default function PromptMentionEditor({
         el.focus()
         setContentEditableSelection(el, selection.start, selection.end)
         const mentionText = getImageMentionLabel(idx)
-        if (document.execCommand('insertHTML', false, getMentionTagHtml(formatMentionDisplayLabel(mentionText, language), getSelectedTextMentionLabel(mentionText)))) {
+        const displayLabel = formatMentionDisplayLabel(mentionText, language)
+        const mentionHtml = inputImages[idx]
+          ? getImageMentionTagHtml(inputImages[idx], idx, displayLabel)
+          : getMentionTagHtml(displayLabel, getSelectedTextMentionLabel(mentionText))
+        if (document.execCommand('insertHTML', false, mentionHtml)) {
           syncPromptFromContentEditable()
           return
         }
@@ -231,7 +267,7 @@ export default function PromptMentionEditor({
         }
       }, 0)
     },
-  }), [language, prompt, setPrompt, syncPromptFromContentEditable])
+  }), [inputImages, language, prompt, setPrompt, syncPromptFromContentEditable])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     // 兼容某些输入法：用 Enter 确认候选字时会额外派发 Enter keydown，
@@ -366,7 +402,9 @@ export default function PromptMentionEditor({
     const html = prompt
       ? parts.map((part) =>
           part.type === 'mention'
-            ? getMentionTagHtml(formatMentionDisplayLabel(part.text, language), part.mentionText ?? getSelectedTextMentionLabel(part.text))
+            ? part.imageIndex != null && inputImages[part.imageIndex]
+              ? getImageMentionTagHtml(inputImages[part.imageIndex], part.imageIndex, formatMentionDisplayLabel(part.text, language))
+              : getMentionTagHtml(formatMentionDisplayLabel(part.text, language), part.mentionText ?? getSelectedTextMentionLabel(part.text))
             : part.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         ).join('')
       : ''
@@ -502,15 +540,27 @@ export default function PromptMentionEditor({
         }}
         onPaste={handlePromptPaste}
         onCopy={handlePromptCopy}
+        onMouseOver={showImageMentionPreview}
+        onMouseOut={hideImageMentionPreview}
+        onMouseDown={(event) => {
+          const tag = (event.target as HTMLElement).closest<HTMLElement>('.mention-image-tag')
+          if (tag && textareaRef.current?.contains(tag)) event.preventDefault()
+        }}
         onClick={(e) => {
           const el = textareaRef.current
           if (!el) return
           const target = e.target as HTMLElement
-          if (target.classList.contains('mention-tag')) {
+          const mentionTag = target.closest<HTMLElement>('.mention-tag')
+          if (mentionTag?.dataset.imageId) {
+            setImageMentionPreview(null)
+            setLightboxImageId(mentionTag.dataset.imageId, inputImages.map((image) => image.id), prompt, Object.fromEntries(inputImages.map((image) => [image.id, image.markupImageId])), { type: 'input' })
+            return
+          }
+          if (mentionTag) {
             const sel = window.getSelection()
             if (sel) {
               const range = document.createRange()
-              range.selectNode(target)
+              range.selectNode(mentionTag)
               sel.removeAllRanges()
               sel.addRange(range)
               syncMentionTagSelection(el)
@@ -523,11 +573,42 @@ export default function PromptMentionEditor({
         aria-label={promptPlaceholder}
         className={`col-start-1 row-start-1 min-h-[42px] w-full overflow-hidden ios-rounded-scroll-fix whitespace-pre-wrap break-words rounded-2xl border border-line bg-white/50 pl-4 pr-10 py-3 text-sm leading-relaxed shadow-sm outline-none transition-[border-color,box-shadow] duration-200 focus:ring-1 focus:ring-blue-300/40 dark:bg-white/[0.03] text-fg dark:focus:ring-blue-500/30${promptExpanded ? ' !h-full !overflow-y-auto' : ''}`}
       />
+      {imageMentionPreview && createPortal(
+        <div
+          className="fixed z-[120] w-[220px] overflow-hidden rounded-xl border border-line bg-white p-1 shadow-xl dark:bg-gray-900"
+          style={{ left: imageMentionPreview.left, top: imageMentionPreview.top }}
+        >
+          <img
+            src={imageMentionPreview.image.dataUrl}
+            alt="引用图片预览"
+            className="h-40 w-full rounded-lg object-cover"
+          />
+        </div>,
+        document.body,
+      )}
       {prompt.length === 0 && (
-        <div className={`prompt-placeholder col-start-1 row-start-1 pointer-events-none pl-4 pr-10 py-3 text-sm leading-relaxed text-fg-faint${
+        <div className={`prompt-placeholder col-start-1 row-start-1 pointer-events-none pl-4 pr-10 py-3 text-sm leading-relaxed text-gray-400 dark:text-gray-500${
           isMobile && mobileCollapsed ? ' truncate' : ''
         }`}>
-          {promptPlaceholder}
+          <span>{t('inputBar.placeholderPrefix')}</span>
+          <button
+            type="button"
+            onMouseDown={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              event.stopPropagation()
+              if (!uploadDisabled) onUploadImage?.()
+            }}
+            disabled={uploadDisabled}
+            className="pointer-events-auto mx-1 inline-flex h-5 w-5 -translate-y-px items-center justify-center rounded-full border border-cyan-400 bg-white text-xs font-semibold leading-none text-cyan-500 shadow-sm transition-colors hover:border-cyan-500 hover:bg-cyan-50 hover:text-cyan-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/40 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-transparent disabled:text-gray-300 dark:border-cyan-400/80 dark:bg-white/[0.04] dark:text-cyan-300 dark:hover:bg-cyan-500/10 dark:disabled:border-gray-600 dark:disabled:text-gray-600"
+            aria-label={t('inputBar.uploadReferenceImage')}
+            title={t('inputBar.addImage')}
+          >
+            @
+          </button>
+          <span>{t('inputBar.placeholderSuffix')}</span>
         </div>
       )}
       {prompt.length > 0 && (

@@ -68,14 +68,6 @@ export default function AppearanceSettingsTab({ draft, commitSettings }: Appeara
           name={draft.uiFontName}
           onChange={(mode, name) => commitSettings({ ...draft, uiFont: mode, uiFontName: name })}
         />
-        <FontSettingField
-          slot="mono"
-          label={t('appearanceSettingsTab.codeFont')}
-          description={t('appearanceSettingsTab.codeBlocksUseMapleMonoNfCn')}
-          mode={draft.monoFont}
-          name={draft.monoFontName}
-          onChange={(mode, name) => commitSettings({ ...draft, monoFont: mode, monoFontName: name })}
-        />
       </section>
     </div>
   )

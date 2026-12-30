@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Trans } from 'react-i18next'
 import type { AppSettings } from '../../types'
 import { markSaveLocationAsked } from '../../hooks/useSaveLocationPrompt'
 import { requestBrowserNotificationPermission, type BrowserNotificationPermissionResult } from '../../lib/browserNotification'
@@ -15,7 +14,7 @@ import { SETTING_ACTION_BUTTON_CLASS, SETTING_SELECT_SM_CLASS, SETTING_SELECT_WR
 import ShortcutRecorder from './ShortcutRecorder'
 import { ZIP_DOWNLOAD_ROUTE_OPTIONS } from './ZipDownloadRouteModal'
 import { changeSaveDirWithMigration } from './saveDirMigration'
-import { i18n, t, useLanguage } from '../../lib/i18n'
+import { t, useLanguage } from '../../lib/i18n'
 
 interface GeneralSettingsTabProps {
   draft: AppSettings
@@ -247,36 +246,6 @@ export default function GeneralSettingsTab({
           description={t('generalSettingsTab.showTheRetryButtonOnTaskCards')}
         />
         <SettingRow
-          label={t('generalSettingsTab.retryBehavior')}
-          control={(
-            <div className={SETTING_SELECT_WRAPPER_CLASS}>
-              <Select
-                fitOptions
-                value={draft.retryMode}
-                onChange={(val) => commitSettings({ ...draft, retryMode: val as AppSettings['retryMode'] })}
-                options={[
-                  { label: t('generalSettingsTab.createANewTask'), value: 'new' },
-                  { label: t('generalSettingsTab.overwriteFailedTasks'), value: 'overwriteFailed' },
-                  ...(draft.alwaysShowRetryButton ? [{ label: t('generalSettingsTab.overwriteAnyTask'), value: 'overwriteAll' }] : []),
-                ]}
-                className={SETTING_SELECT_SM_CLASS}
-              />
-            </div>
-          )}
-          description={t('generalSettingsTab.overwritingKeepsTheOriginalCreationTimeAnd')}
-        />
-        <SettingRow
-          label={t('generalSettingsTab.showTaskNavigationBar')}
-          control={(
-            <Switch
-              checked={draft.showTaskNavigationBar}
-              onChange={(checked) => commitSettings({ ...draft, showTaskNavigationBar: checked })}
-              label={t('generalSettingsTab.showTaskNavigationBar')}
-            />
-          )}
-          description={t('generalSettingsTab.showTaskNavigationBarDescription')}
-        />
-        <SettingRow
           label={t('generalSettingsTab.addImageGenerationInstructions')}
           control={(
             <Switch
@@ -375,40 +344,6 @@ export default function GeneralSettingsTab({
             />
           )}
           description={t('generalSettingsTab.closeDialogsHideHistoryFavoritesAndInput')}
-        />
-      </section>
-      <section className="space-y-4">
-        <h4 className="text-sm font-bold text-fg">{t('generalSettingsTab.agentChat')}</h4>
-        <SettingRow
-          label={t('generalSettingsTab.scrollToBottomAfterSendingAMessage')}
-          control={(
-            <Switch
-              checked={draft.agentScrollToBottomAfterSubmit}
-              onChange={(checked) => commitSettings({ ...draft, agentScrollToBottomAfterSubmit: checked })}
-              label={t('generalSettingsTab.scrollToBottomAfterSendingAMessage')}
-            />
-          )}
-          description={t('generalSettingsTab.scrollToTheBottomAfterSendingA')}
-        />
-        <SettingRow
-          label={t('generalSettingsTab.mathFormattingInstructions')}
-          control={(
-            <Switch
-              checked={draft.agentMathFormattingPrompt}
-              onChange={(checked) => commitSettings({ ...draft, agentMathFormattingPrompt: checked })}
-              label={t('generalSettingsTab.mathFormattingInstructions')}
-            />
-          )}
-          description={(
-            <Trans
-              i18n={i18n}
-              i18nKey="generalSettingsTab.mathFormattingDescription"
-              components={{
-                inline: <code className="inline-code text-[0.9em]" />,
-                block: <code className="inline-code text-[0.9em]" />,
-              }}
-            />
-          )}
         />
       </section>
       {isTauri && <ProxySettingsSection />}

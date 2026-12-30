@@ -1184,11 +1184,14 @@
     "loadingReferenceImages": "Loading reference images",
     "openSettingsInTheUpperRightCorner": "Open Settings in the upper-right corner to finish API setup",
     "outputDoesNotSupportReferenceImagesRemove": "{{value}} output does not support reference images. Remove them or choose a different format.",
+    "placeholderPrefix": "Describe an idea or upload a reference, ",
+    "placeholderSuffix": "add a subject",
     "stopGeneration": "Stop generation",
     "takePhoto": "Take photo",
     "thisModelAcceptsUpToReferenceImages_one": "This model accepts up to {{count}} reference image. Remove the extra images or switch models.",
     "thisModelAcceptsUpToReferenceImages_other": "This model accepts up to {{count}} reference images. Remove the extra images or switch models.",
-    "uploadImage": "Upload image"
+    "uploadImage": "Upload image",
+    "uploadReferenceImage": "Upload reference image"
   },
   "inputParamsPanel": {
     "availableCompressionValues": "Available compression values: {{allowedValues}}",

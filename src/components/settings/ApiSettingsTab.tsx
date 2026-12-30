@@ -5,7 +5,6 @@ import { DEFAULT_SVG_MODEL, getImageModelFamily, isGeminiTextModel, isGptImage26
 import { normalizeStreamPartialImages } from '../../lib/defaultApiUrl'
 import { isTauri } from '../../lib/platform'
 import { getPresetProfileDescription, isPresetConfigOnlyEnabled, isPresetProviderDeletionPrevented, isPresetProviderLocked } from '../../lib/presetConfig'
-import { getApiProfileDisplayName } from '../../lib/profileDisplay'
 import { getApiProviderDisplayLabel } from '../../lib/providerDisplay'
 import { applyCustomProviderDeletion } from '../../lib/settingsActions'
 import { DEFAULT_IMAGES_MODEL, getCustomProviderDefinition, resolveApiProfileModel, shouldReturnBase64, splitModelList, switchApiProfileProvider } from '../../providers/profileConfig'
@@ -16,7 +15,6 @@ import { DEFAULT_SETTINGS, normalizeSettings } from '../../store/settingsSchema'
 import { BoundedNumberInput } from '../BoundedNumberInput'
 import { InfoCircleIcon } from '../icons'
 import MarkdownRenderer from '../MarkdownRenderer'
-import { PasswordInput } from '../PasswordInput'
 import Select from '../Select'
 import { Switch } from '../Switch'
 import ApiProfileList from './ApiProfileList'
@@ -54,7 +52,6 @@ export default function ApiSettingsTab({
   const presetConfigOnly = isPresetConfigOnlyEnabled()
   const activePresetDescription = getPresetProfileDescription(activeProfile.id)
   const { defaults, features, customProvider: activeCustomProvider } = adapter
-  const apiProxyEnabled = proxy.available && proxy.checked
   const defaultModel = typeof defaults.defaultModel === 'string' ? defaults.defaultModel : defaults.defaultModel(activeProfile.apiMode)
   const resolvedActiveProfile = resolveApiProfileModel(activeProfile, undefined, activeCustomProvider)
   const activeImageFamily = getImageModelFamily(resolvedActiveProfile)
@@ -172,7 +169,6 @@ export default function ApiSettingsTab({
   }
 
   const activeProfileId = activeProfile.id
-  const activeProfileDisplayName = getApiProfileDisplayName(activeProfile)
   const inlineCode = <code className="rounded bg-fill px-1 py-0.5" />
 
   function confirmUnsupportedModels(
@@ -218,20 +214,6 @@ export default function ApiSettingsTab({
             <MarkdownRenderer content={activePresetDescription} className="min-w-0 flex-1" />
           </div>
         )}
-        {!presetConfigOnly && !activeProfileLocked && (
-          <SettingRow
-            className="mt-4 block"
-            label={t('common.showInTheModelPicker')}
-            control={(
-              <Switch
-                checked={Boolean(activeProfile.showInModelList)}
-                onChange={(checked) => updateActiveProfile({ showInModelList: checked || undefined }, true)}
-                label={t('common.showInTheModelPicker')}
-              />
-            )}
-            description={t('apiSettingsTab.showThisConfigurationAndItsModelsIn')}
-          />
-        )}
       </div>
 
       <ForkApiSettings
@@ -242,22 +224,6 @@ export default function ApiSettingsTab({
         updateActiveProfile={updateActiveProfile}
         showToast={showToast}
       />
-
-      <div className="block">
-        <span className="mb-1.5 block text-sm text-fg-secondary">{t('apiSettingsTab.configurationName')}</span>
-        <input
-          aria-label={t('apiSettingsTab.configurationName')}
-          value={activeProfileDisplayName}
-          onChange={(e) => updateActiveProfile({ name: e.target.value })}
-          onBlur={(e) => {
-            if (activeProfileDisplayName !== activeProfile.name && e.target.value === activeProfileDisplayName) return
-            updateActiveProfile({ name: e.target.value }, true)
-          }}
-          type="text"
-          disabled={activeProfileLocked}
-          className={SETTING_INPUT_CLASS}
-        />
-      </div>
 
       <div className="block">
         <span className="mb-1.5 block text-sm text-fg-secondary">{t('common.providerType')}</span>
@@ -271,58 +237,19 @@ export default function ApiSettingsTab({
         />
       </div>
 
-      <div className="block">
-        <span className="mb-1.5 block text-sm text-fg-secondary">{t('apiSettingsTab.apiUrlLabel')}</span>
-        <input
-          aria-label={t('apiSettingsTab.apiUrlLabel')}
-          value={activeProfile.baseUrl}
-          onChange={(e) => updateActiveProfile({ baseUrl: e.target.value })}
-          onBlur={(e) => updateActiveProfile({ baseUrl: e.target.value }, true)}
-          type="text"
-          disabled={apiProxyEnabled || activeProfileLocked}
-          placeholder={activeProfile.provider === 'new-api' ? 'https://newapi.example.com' : defaults.baseUrl}
-          className={`${SETTING_INPUT_CLASS} ${apiProxyEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
-        />
-        <div data-selectable-text className="mt-1.5 min-h-[22px] flex items-center text-xs leading-relaxed text-fg-muted">
-          {apiProxyEnabled ? (
-            <span className="text-yellow-600 dark:text-yellow-500">{t('apiSettingsTab.proxyIsEnabledTheDeploymentControlsThe')}</span>
-          ) : activeProfile.provider === 'new-api' ? (
-            <span>
-              <Trans
-                i18n={i18n}
-                i18nKey="apiSettingsTab.newApiUrlDescription"
-                components={{ code: inlineCode }}
-              />
-            </span>
-          ) : activeProfile.provider === 'fal' ? (
-            <span>
-              <Trans
-                i18n={i18n}
-                i18nKey="apiSettingsTab.falUrlDescription"
-                values={{ baseUrl: defaults.baseUrl }}
-                components={{ code: inlineCode }}
-              />
-            </span>
-          ) : defaults.apiVersion !== 'v1' ? (
-            <span>
-              <Trans
-                i18n={i18n}
-                i18nKey="apiSettingsTab.customVersionUrlDescription"
-                values={{ apiVersion: defaults.apiVersion }}
-                components={{ code: inlineCode }}
-              />
-            </span>
-          ) : (
-            <span>
-              <Trans
-                i18n={i18n}
-                i18nKey="apiSettingsTab.defaultUrlDescription"
-                components={{ code: inlineCode }}
-              />
-            </span>
+      {!presetConfigOnly && !activeProfileLocked && (
+        <SettingRow
+          label={t('common.showInTheModelPicker')}
+          control={(
+            <Switch
+              checked={Boolean(activeProfile.showInModelList)}
+              onChange={(checked) => updateActiveProfile({ showInModelList: checked || undefined }, true)}
+              label={t('common.showInTheModelPicker')}
+            />
           )}
-        </div>
-      </div>
+          description={t('apiSettingsTab.showThisConfigurationAndItsModelsIn')}
+        />
+      )}
 
       {proxy.available && (
         <SettingRow
@@ -341,52 +268,6 @@ export default function ApiSettingsTab({
             ? t('apiSettingsTab.thisDeploymentRequiresTheProxyRequestsGo')
             : t('apiSettingsTab.theServerForwardsRequestsToTheUpstream')}
         />
-      )}
-
-      <div className="block">
-        <span className="mb-1.5 block text-sm text-fg-secondary">{t('apiSettingsTab.apiKeyLabel')}</span>
-        <PasswordInput
-          value={activeProfile.apiKey}
-          onChange={(e) => updateActiveProfile({ apiKey: e.target.value })}
-          onBlur={(e) => updateActiveProfile({ apiKey: e.target.value }, true)}
-          placeholder={defaults.apiKeyPlaceholder ?? 'sk-...'}
-          showLabel={t('apiSettingsTab.showApiKey')}
-          hideLabel={t('apiSettingsTab.hideApiKey')}
-          className={SETTING_INPUT_CLASS}
-        />
-        <div data-selectable-text className="mt-1.5 text-xs leading-relaxed text-fg-muted">
-          <Trans
-            i18n={i18n}
-            i18nKey="apiSettingsTab.apiKeyUrlParamHint"
-            components={{ code: inlineCode }}
-          />
-        </div>
-      </div>
-
-      {features.apiModes.includes('responses') && (
-        <div className="block">
-          <span className="mb-1.5 block text-sm text-fg-secondary">{t('common.apiEndpoint')}</span>
-          <Select
-            value={activeProfile.apiMode ?? DEFAULT_SETTINGS.apiMode}
-            onChange={(value) => {
-              const apiMode = value as AppSettings['apiMode']
-              updateActiveProfile({ apiMode }, true)
-            }}
-            options={[
-              { label: 'Images API (/v1/images)', value: 'images' },
-              { label: 'Responses API (/v1/responses)', value: 'responses' },
-            ]}
-            disabled={activeProfileLocked}
-            className={SETTING_SELECT_MD_CLASS}
-          />
-          <div data-selectable-text className="mt-1.5 text-xs leading-relaxed text-fg-muted">
-            <Trans
-              i18n={i18n}
-              i18nKey={activeProfile.provider === 'new-api' ? 'apiSettingsTab.apiEndpointDescriptionNewApi' : 'apiSettingsTab.apiEndpointDescription'}
-              components={{ code: inlineCode }}
-            />
-          </div>
-        </div>
       )}
 
       {showReasoningEffort && (

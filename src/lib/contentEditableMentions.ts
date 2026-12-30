@@ -1,4 +1,5 @@
-import { getSelectedTextMentionLabel, stripImageMentionMarkers } from './promptImageMentions'
+import type { InputImage } from '../types'
+import { getImageMentionLabel, getSelectedTextMentionLabel, stripImageMentionMarkers } from './promptImageMentions'
 
 function getMentionTagTextLength(el: Element) {
   const mentionText = el instanceof HTMLElement ? el.dataset.mentionText : undefined
@@ -165,6 +166,12 @@ function escapeHtml(text: string) {
 /** mentionText 可能来自导入的备份等外部数据，必须与显示文本一样转义 */
 export function getMentionTagHtml(text: string, mentionText = getSelectedTextMentionLabel(text)) {
   return `<span contenteditable="false" class="mention-tag" data-mention-text="${escapeHtml(mentionText)}">${escapeHtml(text)}</span>`
+}
+
+/** 输入框内的图片引用胶囊：内嵌小缩略图 + 当前语言的可读名称；displayLabel 形如 @图1 或 @Image 1 */
+export function getImageMentionTagHtml(image: InputImage, imageIndex: number, displayLabel: string) {
+  const mentionText = getImageMentionLabel(imageIndex)
+  return `<span contenteditable="false" class="mention-tag mention-image-tag" data-mention-text="${escapeHtml(getSelectedTextMentionLabel(mentionText))}" data-image-id="${escapeHtml(image.id)}"><img class="mention-image-thumbnail" src="${escapeHtml(image.dataUrl)}" alt="" draggable="false"><span class="mention-image-label" data-display-label="${escapeHtml(displayLabel.replace(/^@/, ''))}">${escapeHtml(displayLabel)}</span></span>`
 }
 
 export function syncMentionTagSelection(el: HTMLElement) {

@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useSettingsDataTransfer } from '../lib/dataProgress'
 import { t, useLanguage } from '../lib/i18n'
+import { promptPwaInstall } from '../lib/pwaInstall'
 import { useStore } from '../store'
 import { useAnnouncements } from '../hooks/useAnnouncements'
 import { useIsDarkMode } from '../hooks/useColorMode'
@@ -95,15 +96,28 @@ export default function AnnouncementModal({ ready }: { ready: boolean }) {
             {pending.length > 1 ? t('announcementModal.next') : t('announcementModal.gotIt')}
           </button>
           {announcement.action && (
-            <a
-              href={announcement.action.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={next}
-              className="whitespace-nowrap rounded-xl btn-primary px-4 py-2 text-sm font-medium transition"
-            >
-              {announcement.action.label}
-            </a>
+            announcement.action.install ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void promptPwaInstall()
+                  next()
+                }}
+                className="whitespace-nowrap rounded-xl btn-primary px-4 py-2 text-sm font-medium transition"
+              >
+                {announcement.action.label}
+              </button>
+            ) : (
+              <a
+                href={announcement.action.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={next}
+                className="whitespace-nowrap rounded-xl btn-primary px-4 py-2 text-sm font-medium transition"
+              >
+                {announcement.action.label}
+              </a>
+            )
           )}
         </div>
       </div>

@@ -18,7 +18,8 @@ export interface Announcement {
   note?: string
   /** 显示条件，缺省时总是显示；求值规则见 matchesWhen */
   when?: unknown
-  action?: { label: string; url: string }
+  /** install 为 true 时点击执行与顶栏「安装为应用」一致的安装行为，否则打开 url */
+  action?: { label: string; url?: string; install?: boolean }
   /** 卡片顶部的动画或示意图，随应用打包；src 已解析为绝对地址 */
   media?: AnnouncementMedia
   /** 按语言代码覆盖显示的本地化文案与媒体地址 */
@@ -221,7 +222,11 @@ function normalizeAnnouncement(raw: unknown, baseUrl: string): Announcement | nu
   const action = isPlainObject(raw.action) ? raw.action : null
   const label = readString(action?.label)
   const url = readString(action?.url)
-  if (label && /^https?:\/\//i.test(url)) item.action = { label, url }
+  const install = action?.install === true
+  const validUrl = /^https?:\/\//i.test(url) ? url : ''
+  if (label && (install || validUrl)) {
+    item.action = { label, ...(validUrl ? { url: validUrl } : {}), ...(install ? { install: true } : {}) }
+  }
   const media = normalizeMedia(raw.media, baseUrl)
   if (media) item.media = media
   const locales = normalizeLocales(raw.locales, baseUrl)

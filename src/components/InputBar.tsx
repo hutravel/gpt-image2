@@ -206,6 +206,7 @@ export default function InputBar() {
   const maskDisabledReason = maskDraft ? imageSpec.output.maskDisabledReason : undefined
   const loadingImages = inputImages.some((img) => !img.dataUrl)
   const inputImageLimit = imageSpec.output.inputImageLimit
+  const atImageLimit = inputImages.length >= inputImageLimit
   const inputLimitHint = inputImageLimit === 0
     ? t('inputBar.outputDoesNotSupportReferenceImagesRemove', { value: params.output_format.toUpperCase() })
     : t('inputBar.thisModelAcceptsUpToReferenceImages', { count: inputImageLimit })
@@ -454,6 +455,8 @@ export default function InputBar() {
             promptPlaceholder={promptPlaceholder}
             canSubmit={canSubmit}
             onSubmit={submitCurrentMode}
+            onUploadImage={() => fileInputRef.current?.click()}
+            uploadDisabled={atImageLimit}
           />
 
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">

@@ -1150,10 +1150,13 @@
     "loadingReferenceImages": "正在读取参考图",
     "openSettingsInTheUpperRightCorner": "尚未完成 API 配置，请在右上角设置中进行",
     "outputDoesNotSupportReferenceImagesRemove": "{{value}} 输出不支持参考图，请移除参考图或切换格式",
+    "placeholderPrefix": "输入想法或上传参考，",
+    "placeholderSuffix": "添加主体",
     "stopGeneration": "停止生成",
     "takePhoto": "拍照",
     "thisModelAcceptsUpToReferenceImages": "超出当前模型的 {{count}} 张参考图上限，请移除超限图片或切换模型后提交",
-    "uploadImage": "上传图片"
+    "uploadImage": "上传图片",
+    "uploadReferenceImage": "上传参考图"
   },
   "inputParamsPanel": {
     "availableCompressionValues": "可选压缩率为 {{allowedValues}}",
