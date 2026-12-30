@@ -473,7 +473,7 @@ export interface ApiProfileModelGroup {
 }
 
 /**
- * 实际使用的配置排在最前；允许跨配置选择时，追加开启展示的配置并保持原有顺序。
+ * 当前配置排在最前，允许跨配置选择时按原顺序追加全部或勾选的配置。
  * 模型列表从保存的配置读取，解析后的运行时配置只包含当前选中的模型。
  */
 export function getApiProfileModelGroups(
@@ -484,9 +484,10 @@ export function getApiProfileModelGroups(
   const normalized = normalizeProfileCollection(settings)
   const currentId = activeProfileId ?? normalized.activeProfileId
   const presetOnly = isPresetConfigOnlyEnabled()
+  const showAllProfiles = isRecord(settings) && settings.showAllProfilesInModelList === true
   const groups = normalized.profiles
     .filter((profile) => !presetOnly || isPresetProfile(profile.id))
-    .filter((profile) => profile.id === currentId || (canSwitchProfile && profile.showInModelList))
+    .filter((profile) => profile.id === currentId || (canSwitchProfile && (showAllProfiles || profile.showInModelList)))
     .map((profile) => {
       const nameKey = getApiProfileNameKey(profile)
       return {
@@ -525,8 +526,8 @@ export function validateApiProfile(
   return null
 }
 
-export function isDefaultOpenAIProfile(profile: ApiProfile, defaultId = DEFAULT_OPENAI_PROFILE_ID): boolean {
-  if (profile.id !== defaultId || profile.apiKey || profile.isDefault || profile.provider !== 'openai') return false
+export function isDefaultOpenAIProfile(profile: ApiProfile): boolean {
+  if (profile.id !== DEFAULT_OPENAI_PROFILE_ID || profile.apiKey || profile.isDefault || profile.provider !== 'openai') return false
   return getApiProfileContentKey(profile) === getApiProfileContentKey(normalizeApiProfile(createDefaultOpenAIProfile()))
 }
 

@@ -110,7 +110,7 @@ function MaskEditor({ imageId }: { imageId: string }) {
   const [isAdjustingSize, setIsAdjustingSize] = useState(false)
 
   const viewport = useEditorViewport(baseFrameRef, viewRef, Boolean(size))
-  const infoTooltip = useTooltip()
+  const infoTooltip = useTooltip({ showOnClick: true })
 
   const close = () => {
     if (isSaving) return
@@ -565,13 +565,12 @@ function MaskEditor({ imageId }: { imageId: string }) {
               type="button"
               className="flex h-7 w-7 items-center justify-center rounded-full text-fg-faint transition hover:bg-fill hover:text-fg-secondary"
               aria-label={t('maskEditorModal.aboutMaskEditing')}
-              onClick={infoTooltip.show}
             >
               <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </button>
-            <ViewportTooltip visible={infoTooltip.visible} className="w-64">
+            <ViewportTooltip {...infoTooltip.tooltipProps} className="w-64">
               <p>{t('maskEditorModal.theModelUsesTheMaskAsGuidance')}</p>
               <p className="mt-1.5">{t('maskEditorModal.tryAddingEditOnlyTheMaskedArea')}</p>
             </ViewportTooltip>

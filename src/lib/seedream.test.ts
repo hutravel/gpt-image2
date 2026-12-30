@@ -116,7 +116,7 @@ describe('Seedream 5.5', () => {
     expect(params).toMatchObject({ background: 'transparent', transparent_output: true })
   })
 
-  it.each(['1281x721', '8192x512', '512x8192', '2100x2100'])('preserves valid custom dimensions %s', (size) => {
+  it.each(['1281x721', '8192x512', '512x8192', '2100x2100', '2880x2880', '3840x2160', '11520x720', '720x11520'])('preserves valid custom dimensions %s', (size) => {
     expect(normalizeSeedreamImageSize(size)).toBe(size)
     const profile = switchApiProfileProvider(createDefaultOpenAIProfile(), 'bytedance')
     const settings = normalizeSettings({ profiles: [profile], activeProfileId: profile.id })
@@ -125,10 +125,10 @@ describe('Seedream 5.5', () => {
     expect(getSeedreamSize(params)).toBe(size)
   })
 
-  it.each(['1x1', '1x100000', '100000x1', '10000x10000', '100x100', '999999999999x999999999999'])('normalizes out-of-range custom dimensions %s', (size) => {
+  it.each(['1x1', '1x100000', '100000x1', '10000x10000', '3841x2160', '2880x2881', '100x100', '999999999999x999999999999'])('normalizes out-of-range custom dimensions %s', (size) => {
     const [w, h] = normalizeSeedreamImageSize(size).split('x').map(Number)
     expect(w * h).toBeGreaterThanOrEqual(921600)
-    expect(w * h).toBeLessThanOrEqual(4624220)
+    expect(w * h).toBeLessThanOrEqual(8294400)
     expect(w / h).toBeGreaterThanOrEqual(1 / 16)
     expect(w / h).toBeLessThanOrEqual(16)
   })
@@ -149,14 +149,18 @@ describe('Seedream 5.5', () => {
     expect(body).not.toHaveProperty('resolution')
   })
 
-  it.each(['doubao-seedream-5-5-261028', 'seedream-5.5', 'bytedance/seedream-5.5', 'seedream-5-5', 'seedream-v5.5', 'seedream_v5_5', 'seedreamv5.5', 'seedream5.5', ' Seedream 5.5 ', 'bytedance/seedream-v5.5', 'doubao-seedream-v5.5-261028', 'seedream-5.10', 'seedream-6', 'seedream-10'])('recognizes %s through compatible and custom providers', (model) => {
+  it.each([
+    'doubao-seedream-5-5-261028', 'dola-seedream-5-5-261028', 'bytedance/dola-seedream-5-5-261028',
+    'seedream-5.5', 'bytedance/seedream-5.5', 'seedream-5-5', 'seedream-v5.5', 'seedream_v5_5', 'seedreamv5.5', 'seedream5.5',
+    ' Seedream 5.5 ', 'bytedance/seedream-v5.5', 'doubao-seedream-v5.5-261028', 'seedream-5.10', 'seedream-6', 'seedream-10',
+  ])('recognizes %s through compatible and custom providers', (model) => {
     for (const provider of ['openai', 'custom-json']) {
       expect(getImageModelFamily({ provider, apiMode: 'images', model })).toBe('seedream')
     }
     expect(getImageModelFamily({ provider: 'openai', apiMode: 'responses', model })).toBeNull()
   })
 
-  it.each(['seedream-v5.4', 'seedream-v5.0', 'seedream-v4.5', 'seedream-v5.5foo', 'notseedream-v5.5'])('does not recognize %s as Seedream 5.5+', (model) => {
+  it.each(['dola-seedream-4-5-251128', 'seedream-v5.4', 'seedream-v5.0', 'seedream-v4.5', 'seedream-v5.5foo', 'notseedream-v5.5'])('does not recognize %s as Seedream 5.5+', (model) => {
     expect(isSeedream55Plus(model)).toBe(false)
     for (const provider of ['openai', 'custom-json']) {
       expect(getImageModelFamily({ provider, apiMode: 'images', model })).toBe(model.startsWith('not') ? null : 'seedream')
@@ -172,21 +176,30 @@ describe('Seedream 5.5', () => {
 
   it('keeps all resolution and ratio combinations within the documented pixel limits', () => {
     const profile = switchApiProfileProvider(createDefaultOpenAIProfile(), 'bytedance')
+    const settings = normalizeSettings({ profiles: [profile], activeProfileId: profile.id })
     const options = getImageModelOptions(profile)
     for (const resolution of options.resolutions) {
       for (const aspect_ratio of options.ratios) {
-        const size = getSeedreamSize({ ...DEFAULT_PARAMS, resolution, aspect_ratio })
+        const { size } = normalizeParamsForSettings({ ...DEFAULT_PARAMS, resolution, aspect_ratio }, settings)
         if (aspect_ratio === 'auto') {
-          expect(size).toBe(resolution)
+          expect(size).toBe(resolution === '4K' ? '2K' : resolution)
           continue
         }
         const [w, h] = size.split('x').map(Number)
         expect(w * h).toBeGreaterThanOrEqual(921600)
-        expect(w * h).toBeLessThanOrEqual(4624220)
+        expect(w * h).toBeLessThanOrEqual(8294400)
         expect(w / h).toBeGreaterThanOrEqual(1 / 16)
         expect(w / h).toBeLessThanOrEqual(16)
       }
     }
+  })
+
+  it('向火山方舟发送 4K 的具体宽高', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ data: [{ b64_json: 'aW1hZ2U=' }] })))
+    const profile = switchApiProfileProvider(createDefaultOpenAIProfile({ apiKey: 'example' }), 'bytedance')
+    const settings = normalizeSettings({ profiles: [profile], activeProfileId: profile.id })
+    await callImageApi({ settings, prompt: '测试', params: { ...DEFAULT_PARAMS, aspect_ratio: '16:9', resolution: '4K' }, inputImageDataUrls: [] })
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).size).toBe('3840x2160')
   })
 
   it.each(['32:1', '1:32', '100:1'])('normalizes out-of-range custom ratios %s', (ratio) => {
@@ -194,7 +207,7 @@ describe('Seedream 5.5', () => {
     expect(w / h).toBeGreaterThanOrEqual(1 / 16)
     expect(w / h).toBeLessThanOrEqual(16)
     expect(w * h).toBeGreaterThanOrEqual(921600)
-    expect(w * h).toBeLessThanOrEqual(4624220)
+    expect(w * h).toBeLessThanOrEqual(8294400)
   })
 
   it.each(['16:9', '16x9', '16X9', '16×9', ' 16 : 9 '])('accepts ratio separators used by the size dialog: %s', (ratio) => {

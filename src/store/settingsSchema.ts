@@ -31,51 +31,6 @@ export { normalizeDeploymentProfileEntries, validateDeploymentProviderIds } from
 
 export type AppSettingScope = 'sync' | 'local' | 'legacy' | 'entity'
 
-// 未保存字段清单的两代本机基线，字段范围固定，供跨版本升级时还原哈希。
-const SYNC_PREFS_0_9_11 = {
-  providerOrder: 'sync',
-  clearInputAfterSubmit: 'sync',
-  persistInputOnRestart: 'sync',
-  reuseTaskApiProfileTemporarily: 'sync',
-  alwaysShowRetryButton: 'sync',
-  saveTasksToActiveFavoriteCollection: 'sync',
-  retryMode: 'sync',
-  allowPromptRewrite: 'sync',
-  imagePromptHints: 'sync',
-  taskCompletionNotification: 'sync',
-  autoCheckUpdate: 'sync',
-  enterSubmit: 'sync',
-  privacyModeShortcut: 'sync',
-  colorMode: 'sync',
-  uiFont: 'sync',
-  uiFontName: 'sync',
-  monoFont: 'sync',
-  monoFontName: 'sync',
-  showBatchPrompt: 'sync',
-  batchPromptEnabled: 'sync',
-  batchPromptMode: 'sync',
-  batchPromptConcurrencyLimited: 'sync',
-  batchPromptConcurrency: 'sync',
-  referenceImageEditAction: 'sync',
-  zipDownloadRoutes: 'sync',
-  agentScrollToBottomAfterSubmit: 'sync',
-  agentMaxToolRounds: 'sync',
-  agentWebSearch: 'sync',
-  agentMathFormattingPrompt: 'sync',
-  agentApiConfigMode: 'sync',
-  agentTextProfileId: 'sync',
-  agentImageProfileId: 'sync',
-  activeProfileId: 'sync',
-} as const
-
-const SYNC_PREFS_0_10_0 = {
-  ...SYNC_PREFS_0_9_11,
-  showTaskNavigationBar: 'sync',
-  language: 'sync',
-} as const
-
-export const LEGACY_SYNC_PREFERENCE_KEYS = [Object.keys(SYNC_PREFS_0_10_0), Object.keys(SYNC_PREFS_0_9_11)]
-
 /**
  * 全部 AppSettings 字段的归属分类：
  * - sync：随云同步与备份迁移的全局偏好
@@ -84,7 +39,6 @@ export const LEGACY_SYNC_PREFERENCE_KEYS = [Object.keys(SYNC_PREFS_0_10_0), Obje
  * - entity：作为独立实体集合同步与合并的配置/服务商列表
  */
 export const APP_SETTINGS_SCOPE = {
-  ...SYNC_PREFS_0_10_0,
   baseUrl: 'legacy',
   apiKey: 'legacy',
   model: 'legacy',
@@ -95,9 +49,45 @@ export const APP_SETTINGS_SCOPE = {
   streamImages: 'legacy',
   streamPartialImages: 'legacy',
   customProviders: 'entity',
+  providerOrder: 'sync',
+  clearInputAfterSubmit: 'sync',
+  persistInputOnRestart: 'sync',
+  reuseTaskApiProfileTemporarily: 'sync',
+  alwaysShowRetryButton: 'sync',
+  showTaskNavigationBar: 'sync',
+  saveTasksToActiveFavoriteCollection: 'sync',
+  retryMode: 'sync',
+  allowPromptRewrite: 'sync',
+  imagePromptHints: 'sync',
+  taskCompletionNotification: 'sync',
+  autoCheckUpdate: 'sync',
   writeLogFile: 'local',
+  enterSubmit: 'sync',
+  privacyModeShortcut: 'sync',
+  colorMode: 'sync',
+  language: 'sync',
+  uiFont: 'sync',
+  uiFontName: 'sync',
+  monoFont: 'sync',
+  monoFontName: 'sync',
+  showAllProfilesInModelList: 'sync',
+  showBatchPrompt: 'sync',
+  batchPromptEnabled: 'sync',
+  batchPromptMode: 'sync',
+  batchPromptConcurrencyLimited: 'sync',
+  batchPromptConcurrency: 'sync',
+  referenceImageEditAction: 'sync',
+  zipDownloadRoutes: 'sync',
   saveLocationMode: 'local',
+  agentScrollToBottomAfterSubmit: 'sync',
+  agentMaxToolRounds: 'sync',
+  agentWebSearch: 'sync',
+  agentMathFormattingPrompt: 'sync',
+  agentApiConfigMode: 'sync',
+  agentTextProfileId: 'sync',
+  agentImageProfileId: 'sync',
   profiles: 'entity',
+  activeProfileId: 'sync',
 } as const satisfies Record<keyof AppSettings, AppSettingScope>
 
 type KeysWithScope<S extends AppSettingScope> = {
@@ -215,6 +205,7 @@ export function normalizeSettings(input: Partial<AppSettings> | unknown): AppSet
     uiFontName: typeof record.uiFontName === 'string' ? record.uiFontName.trim() : '',
     monoFont: normalizeFontMode(record.monoFont),
     monoFontName: typeof record.monoFontName === 'string' ? record.monoFontName.trim() : '',
+    showAllProfilesInModelList: typeof record.showAllProfilesInModelList === 'boolean' ? record.showAllProfilesInModelList : false,
     showBatchPrompt: typeof record.showBatchPrompt === 'boolean' ? record.showBatchPrompt : false,
     batchPromptEnabled: typeof record.batchPromptEnabled === 'boolean' ? record.batchPromptEnabled : false,
     batchPromptMode: record.batchPromptMode === 'concurrent' ? 'concurrent' : 'queue',

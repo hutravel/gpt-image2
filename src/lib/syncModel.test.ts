@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeAgentConversations } from './agentConversationState'
 import {
   APP_SETTINGS_SCOPE,
   DEFAULT_SETTINGS,
@@ -15,6 +16,7 @@ import {
   extractSyncSettingsPreferences,
   gunzipJson,
   gzipJson,
+  hashConversationContent,
   hashEntity,
   nextHlc,
   pruneChangeSetTombstones,
@@ -22,6 +24,7 @@ import {
   receiveHlc,
   resolveEntityMap,
   TOMBSTONE_TTL_MS,
+  upgradeConversationBaseline,
   upgradePreferenceBaseline,
   type BaselineEntry,
   type SyncEntityRecord,
@@ -152,9 +155,22 @@ describe('syncModel', () => {
     expect(prunedChanges.tasks['deleted-old']).toBeUndefined()
   })
 
+  it('旧会话哈希精确匹配时升级基线并保留原时钟，本地改名后不升级', () => {
+    const [chat] = normalizeAgentConversations([{
+      id: 'chat', title: '示例', createdAt: 1, updatedAt: 2,
+      rounds: [{ id: 'a', userMessageId: 'a', createdAt: 1 }],
+    }])
+    const hlc = nextHlc(null, 'deviceA')
+    const base = { chat: { hlc, hash: hashEntity(chat) } }
+    expect(upgradeConversationBaseline([chat], base).chat).toEqual({ hlc, hash: hashConversationContent(chat) })
+
+    const edited = { ...chat, title: '本地改名', updatedAt: 3 }
+    expect(upgradeConversationBaseline([edited], base).chat).toEqual({ hlc, hash: hashEntity(chat) })
+  })
+
   it('首次升级时修改新增偏好，或将已同步的偏好改回默认值，都生成本机变更', () => {
     const prefs = extractSyncSettingsPreferences(DEFAULT_SETTINGS)
-    const { language, showTaskNavigationBar, ...legacy } = prefs
+    const { language, showTaskNavigationBar, showAllProfilesInModelList, ...legacy } = prefs
     const base = { hlc: nextHlc(null, 'deviceA'), hash: hashEntity(legacy) }
     const edited = { ...prefs, language: 'en' as const }
     expect(diffSingleton(edited, upgradePreferenceBaseline(edited, base), () => 'edited')?.value).toEqual(edited)
@@ -164,14 +180,14 @@ describe('syncModel', () => {
 
   it('按基线字段清单识别补齐的默认偏好，保留新旧字段的真实修改', () => {
     const prefs = extractSyncSettingsPreferences(DEFAULT_SETTINGS)
-    const { zipDownloadRoutes, ...previous } = prefs
+    const { zipDownloadRoutes, showAllProfilesInModelList, ...previous } = prefs
     const baseline = {
       hlc: nextHlc(null, 'deviceA'), hash: hashEntity(previous),
-      keys: SYNC_PREFERENCE_SETTING_KEYS.filter((key) => key !== 'zipDownloadRoutes'),
+      keys: SYNC_PREFERENCE_SETTING_KEYS.filter((key) => key !== 'zipDownloadRoutes' && key !== 'showAllProfilesInModelList'),
     }
     const upgraded = upgradePreferenceBaseline({ ...prefs, zipDownloadRoutes: [...zipDownloadRoutes] }, baseline)
     expect(upgraded).toMatchObject({ hlc: baseline.hlc, hash: hashEntity(prefs) })
-    for (const edited of [{ ...prefs, zipDownloadRoutes: [] }, { ...prefs, language: 'en' as const }]) {
+    for (const edited of [{ ...prefs, zipDownloadRoutes: [] }, { ...prefs, showAllProfilesInModelList: true }, { ...prefs, language: 'en' as const }]) {
       const diff = diffSingleton(edited, upgradePreferenceBaseline(edited, baseline), () => 'edited')
       expect(diff?.value).toEqual(edited)
     }

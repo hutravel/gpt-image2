@@ -298,8 +298,10 @@ describe('Google 单次生成', () => {
     expect(received).not.toHaveBeenCalled()
   })
 
-  it('最终图后收到服务端错误仍报告错误', async () => {
-    await expect(streamImages([finalImage, { error: { message: '服务异常' } }], vi.fn())).rejects.toThrow('服务异常')
+  it('收到服务端错误时报告错误，不通知完成', async () => {
+    const received = vi.fn()
+    await expect(streamImages([{ error: { message: '服务异常' } }], received)).rejects.toThrow('服务异常')
+    expect(received).not.toHaveBeenCalled()
   })
 
   it('收到最终图后主动取消仍终止请求', async () => {
@@ -308,6 +310,7 @@ describe('Google 单次生成', () => {
   })
 
   it('发送单轮图文、比例和分辨率，使用实际 MIME 并排除思考图片', async () => {
+    const received = vi.fn()
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ candidates: [{ content: { parts: [
       { thought: true, inlineData: { mimeType: 'image/png', data: 'draft' } },
       { text: '完成' },
@@ -316,7 +319,9 @@ describe('Google 单次生成', () => {
     const result = await callImageApi({
       settings: settings({ provider: 'google', model: 'gemini-3.1-flash-image', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' }),
       prompt: '修改背景', params: { ...DEFAULT_PARAMS, aspect_ratio: '16:9', resolution: '2K' }, inputImageDataUrls: [PNG],
+      onResultReceived: received,
     })
+    expect(received).toHaveBeenCalledOnce()
     expect(fetchMock).toHaveBeenCalledOnce()
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent')
@@ -542,6 +547,32 @@ describe('OpenAI Images 模型适配', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ model: 'grok-imagine-image-2.0', prompt: '合并', n: 2, aspect_ratio: '16:9', resolution: '2k', quality: 'medium', images: [{ type: 'image_url', url: PNG }, { type: 'image_url', url: PNG }], response_format: 'b64_json' })
     expect(result.images).toHaveLength(2)
     expect(result.images[0]).toMatch(/^data:image\/jpeg/)
+  })
+
+  it.each([
+    { model: 'grok-imagine-v2.0', inputs: [], fields: { aspect_ratio: '16:9', quality: 'medium' } },
+    { model: 'grok-imagine-image', inputs: [PNG], fields: { image: { type: 'image_url', url: PNG } } },
+    { model: 'grok-imagine-image-2.0', inputs: [PNG, PNG], fields: { quality: 'medium', images: [{ type: 'image_url', url: PNG }, { type: 'image_url', url: PNG }] } },
+  ])('sub2api 使用 Grok JSON 提交并轮询 $model', async ({ model, inputs, fields }) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json({ task_id: 'example-task' }, 202))
+      .mockResolvedValueOnce(json({ status: 'completed', result: { data: [{ b64_json: 'aW1hZ2U=' }] } }))
+    const config = settings({ provider: 'sb2api-async', model })
+    const params = { ...DEFAULT_PARAMS, aspect_ratio: inputs.length ? 'auto' : '16:9', resolution: '2K', quality: 'medium' as const, transparent_output: true }
+    const result = await callImageApi({ settings: config, prompt: '猫', params, inputImageDataUrls: inputs })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`https://example.com/v1/images/${inputs.length ? 'edits' : 'generations'}/async`)
+    expect(init).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    expect(JSON.parse(String(init?.body))).toEqual({ model, prompt: '猫', n: 1, resolution: '2k', ...fields })
+    expect(fetchMock.mock.calls[1]).toMatchObject(['https://example.com/v1/images/tasks/example-task', { method: 'GET' }])
+    expect(result.images).toEqual(['data:image/jpeg;base64,aW1hZ2U='])
+  })
+
+  it('sub2api 恢复 Grok 透明背景任务时按 JPEG 读取原图', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ status: 'completed', result: { data: [{ b64_json: 'aW1hZ2U=' }] } }))
+    const config = settings({ provider: 'sb2api-async', model: 'xai/grok-imagine-image-2.0' })
+    const result = await pollProviderAsyncJob(config, getActiveApiProfile(config), { jobId: 'example-task' }, { ...DEFAULT_PARAMS, transparent_output: true })
+    expect(result.images).toEqual(['data:image/jpeg;base64,aW1hZ2U='])
   })
 
   it('旧 Grok 模型不发送 quality，单张参考图使用 image 字段', async () => {

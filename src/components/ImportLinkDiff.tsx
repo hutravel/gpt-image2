@@ -8,7 +8,7 @@ const valueClass = (value: ImportLinkDiffValue) => `min-w-0 break-all ${value.hi
 
 /** 地址变了而继续使用已保存的 Key 时，标题旁的提示图标；气泡通过 portal 显示，不会被滚动区域裁切 */
 function KeyReuseHint() {
-  const tooltip = useTooltip()
+  const tooltip = useTooltip({ showOnClick: true })
   const keyReuseHint = t('importLinkDiff.theSavedApiKeyWillBeSent')
   return (
     <button
@@ -16,17 +16,13 @@ function KeyReuseHint() {
       aria-label={keyReuseHint}
       className="mt-0.5 shrink-0 text-orange-500 transition hover:text-orange-600 dark:text-orange-400 dark:hover:text-orange-300"
       {...tooltip.handlers}
-      onClick={() => {
-        tooltip.handlers.onClick()
-        tooltip.show()
-      }}
     >
       <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
         <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
         <path d="M12 9v4" />
         <path d="M12 17h.01" />
       </svg>
-      <ViewportTooltip visible={tooltip.visible} className="max-w-[16rem]">
+      <ViewportTooltip {...tooltip.tooltipProps} className="max-w-[16rem]">
         {keyReuseHint}
       </ViewportTooltip>
     </button>

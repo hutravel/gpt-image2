@@ -1,26 +1,17 @@
 // @vitest-environment jsdom
 
-import { act, type ReactNode } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultOpenAIProfile } from '../../providers/profileConfig'
-import { fetchProviderModels } from '../../providers/registry'
 import { useStore } from '../../store'
 import ConfirmDialog from '../ConfirmDialog'
 import ModelListModal from './ModelListModal'
 
-vi.mock('../../providers/registry', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../providers/registry')>(),
-  fetchProviderModels: vi.fn(),
-}))
-
-vi.mock('../ViewportTooltip', () => ({
-  default: ({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? <span data-tooltip>{children}</span> : null,
-}))
-
 describe('ModelListModal', () => {
   let container: HTMLDivElement
   let root: Root
+  const tooltip = () => document.body.querySelector('.fixed.pointer-events-none')
   let onSave: ReturnType<typeof vi.fn<(models: string[]) => void>>
   let onClose: ReturnType<typeof vi.fn<() => void>>
 
@@ -44,18 +35,58 @@ describe('ModelListModal', () => {
     container.remove()
     for (const id of ['app-dialogs', 'confirm-dialogs']) document.getElementById(id)?.remove()
     vi.clearAllMocks()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
-  async function renderModal(models: string[], profile = createDefaultOpenAIProfile({ provider: 'google', model: 'gemini-nano-banana-2.1' })) {
-    vi.mocked(fetchProviderModels).mockResolvedValueOnce(models)
+  async function renderModal(models: string[], profile = createDefaultOpenAIProfile({ provider: 'google', baseUrl: 'https://example.com', model: 'gemini-nano-banana-2.1' })) {
+    const page = profile.provider === 'google' ? { models: models.map((name) => ({ name })) } : { data: models.map((id) => ({ id })) }
+    const fetch = vi.fn().mockResolvedValue(Response.json(page))
+    vi.stubGlobal('fetch', fetch)
     await act(async () => {
       root.render(<><ModelListModal profile={profile} onClose={onClose} onSave={onSave} /><ConfirmDialog /></>)
     })
     await act(async () => {
       await Promise.resolve()
     })
+    return fetch
   }
+
+  it.each([
+    { locked: false, apiProxy: true, url: 'https://example.com/v1/models' },
+    { locked: true, apiProxy: false, url: '/api-proxy/models' },
+  ])('代理不可用或强制锁定时，忽略配置中的 apiProxy=$apiProxy，请求 $url', async ({ locked, apiProxy, url }) => {
+    vi.stubEnv('VITE_API_PROXY_AVAILABLE', String(locked))
+    vi.stubEnv('VITE_API_PROXY_LOCKED', String(locked))
+    const fetch = await renderModal([], createDefaultOpenAIProfile({ baseUrl: 'https://example.com', apiProxy }))
+    expect(fetch.mock.calls[0][0]).toBe(url)
+  })
+
+  it('点击禁用卡片只显示原因，点外部关闭后可再次点击或长按查看', async () => {
+    await renderModal(['imagen-3.0-generate-002'])
+    vi.useFakeTimers()
+    const input = document.querySelector<HTMLInputElement>('input[type="checkbox"]:disabled')!
+    const label = input.closest('label')!
+    const card = label.parentElement!
+    expect(label.classList.contains('pointer-events-none')).toBe(true)
+    expect(card.classList.contains('cursor-not-allowed')).toBe(true)
+
+    for (let i = 0; i < 2; i++) {
+      act(() => card.click())
+      expect(tooltip()?.textContent).toContain('Imagen')
+      act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+      expect(tooltip()).toBeNull()
+    }
+
+    act(() => {
+      card.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }))
+      vi.advanceTimersByTime(500)
+    })
+    expect(tooltip()?.textContent).toContain('Imagen')
+    expect(input.checked).toBe(false)
+    expect(document.body.textContent).toContain('已选 0 个模型')
+  })
 
   it('将不支持的模型排在支持模型下方、置灰禁用，并在悬停时显示原因', async () => {
     await renderModal([
@@ -88,7 +119,7 @@ describe('ModelListModal', () => {
     act(() => {
       unsupportedWrapper.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
     })
-    expect(document.body.querySelector('[data-tooltip]')?.textContent).toContain('Imagen')
+    expect(tooltip()?.textContent).toContain('Imagen')
 
     // 搜索过滤后仍然保持支持模型在前、不支持模型在后
     const search = document.body.querySelector<HTMLInputElement>('input[type="search"]')!

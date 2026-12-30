@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, type ReactNode } from 'react'
+import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PARAMS, type AgentConversation, type AgentMessage, type AgentRound, type TaskRecord } from '../types'
@@ -15,20 +15,20 @@ import DetailModal from './DetailModal'
 import TaskGrid from './TaskGrid'
 import { AgentMessageItem } from './agent/AgentMessageItem'
 
+const imageSize = (id: string) => id === 'image-4k' ? { width: 3840, height: 2160 }
+  : id === 'image-a' ? { width: 2496, height: 1664 } : { width: 1024, height: 1024 }
+
 vi.mock('../lib/imageCache', async (importOriginal) => ({
   ...await importOriginal<typeof import('../lib/imageCache')>(),
-  ensureImageDimensionsCached: async (id: string) => id === 'image-a' ? { width: 2496, height: 1664 } : { width: 1024, height: 1024 },
+  ensureImageDimensionsCached: async (id: string) => imageSize(id),
   getCachedImage: () => 'data:image/png;base64,aW1hZ2U=',
-  ensureImageThumbnailCached: async () => ({ src: 'data:image/png;base64,aW1hZ2U=', width: 2496, height: 1664 }),
+  ensureImageThumbnailCached: async (id: string) => ({ src: 'data:image/png;base64,aW1hZ2U=', ...imageSize(id) }),
   subscribeImageThumbnail: () => () => {},
-}))
-
-vi.mock('./ViewportTooltip', () => ({
-  default: ({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? <span role="tooltip">{children}</span> : null,
 }))
 
 let el: HTMLDivElement
 let root: ReturnType<typeof createRoot>
+const getTooltip = () => document.body.querySelector('.fixed.pointer-events-none')
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -77,17 +77,20 @@ async function renderImages(overrides: Partial<TaskRecord>) {
     ...overrides,
   }
   useStore.setState({ tasks: [task], detailTaskId: task.id })
+  const onCardClick = vi.fn()
   await act(async () => root.render(<>
-    <section data-testid="card"><TaskCard task={task} onReuse={() => {}} onEditOutputs={() => {}} onDelete={() => {}} onClick={() => {}} /></section>
+    <section data-testid="card"><TaskCard task={task} onReuse={() => {}} onEditOutputs={() => {}} onDelete={() => {}} onClick={onCardClick} /></section>
     <section data-testid="detail"><DetailModal /></section>
   </>))
-  const img = el.querySelector<HTMLImageElement>('[data-testid="detail"] img[data-image-id="image-a"]')!
+  const img = el.querySelector<HTMLImageElement>(`[data-testid="detail"] img[data-image-id="${task.outputImages[0]}"]`)
   if (img) {
-    Object.defineProperties(img, { naturalWidth: { value: 2496, configurable: true }, naturalHeight: { value: 1664, configurable: true } })
+    const size = imageSize(task.outputImages[0])
+    Object.defineProperties(img, { naturalWidth: { value: size.width, configurable: true }, naturalHeight: { value: size.height, configurable: true } })
     await act(async () => img.dispatchEvent(new Event('load')))
   }
   return {
     task,
+    onCardClick,
     card: el.querySelector('[data-testid="card"]')!,
     detail: el.querySelector('[data-testid="detail"] .grid.grid-cols-2')!,
   }
@@ -153,8 +156,18 @@ describe('图片结果参数', () => {
     expect(result.task.params).toMatchObject({ aspect_ratio: '16:9', resolution: '1K' })
     const badge = Array.from(result.card.querySelectorAll('[role="button"]')).find((item) => item.textContent === '2K')!
     expect(badge.className).toContain('bg-tint-yellow-strong')
-    await act(async () => badge.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    expect(result.card.querySelector('[role="tooltip"]')?.textContent).toBe('图片实际值')
+  })
+
+  it('点击实际值徽章不触发卡片点击，点外部关闭后可再次显示', async () => {
+    const { card, onCardClick } = await renderImages({})
+    const badge = Array.from(card.querySelectorAll<HTMLElement>('[role="button"]')).find((item) => item.textContent === '2K')!
+    act(() => badge.click())
+    expect(getTooltip()?.textContent).toBe('图片实际值')
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+    expect(getTooltip()).toBeNull()
+    act(() => badge.click())
+    expect(getTooltip()?.textContent).toBe('图片实际值')
+    expect(onCardClick).not.toHaveBeenCalled()
   })
 
   it('自动比例保留卡片省略和详情灰色对比', async () => {
@@ -191,7 +204,7 @@ describe('图片结果参数', () => {
     expect(result.detail.textContent).toContain('质量low|high')
     const badge = Array.from(result.detail.querySelectorAll('[role="button"]')).find((item) => item.textContent === 'high')!
     await act(async () => badge.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    expect(result.detail.querySelector('[role="tooltip"]')?.textContent).toBe('API 实际响应值')
+    expect(getTooltip()?.textContent).toBe('API 实际响应值')
   })
 
   it('切换结果图时详情按当前图片计算，卡片仍对应封面图', async () => {
@@ -219,6 +232,18 @@ describe('图片结果参数', () => {
     const highlighted = Array.from(result.card.querySelectorAll('.bg-tint-yellow-strong')).map((item) => item.textContent)
     expect(highlighted).toEqual(resolution === '1K' ? ['2K'] : [])
     expect(result.detail.textContent).toContain(resolution === '1K' ? '分辨率1K|2K' : '分辨率2K')
+  })
+
+  it('Seedream 4K 成图在卡片和详情中显示 4K 且不标黄', async () => {
+    const result = await renderImages({
+      apiModel: 'doubao-seedream-5-5-261028', outputImages: ['image-4k'],
+      params: { ...DEFAULT_PARAMS, size: '3840x2160', aspect_ratio: '16:9', resolution: '4K' },
+    })
+    for (const view of [result.card, result.detail]) {
+      expect(view.textContent).toContain('分辨率4K')
+      expect(view.textContent).not.toContain('3K')
+      expect(view.querySelector('.bg-tint-yellow-strong')).toBeNull()
+    }
   })
 
   it('Seedream 自定义像素尺寸不一致时仍标黄', async () => {

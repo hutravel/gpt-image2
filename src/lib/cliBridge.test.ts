@@ -6,6 +6,7 @@ import { callImageApi, fetchProviderModels } from '../providers/registry'
 import { getImageModelFields, resolveImageSpec, normalizeParamsForSettings } from '../domain/image'
 import { ensureImageCached } from './imageCache'
 import { installCliBridge } from './cliBridge'
+import * as platform from './platform'
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -32,10 +33,7 @@ let state: {
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke, isTauri: () => false }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
-vi.mock('../providers/registry', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../providers/registry')>(),
-  fetchProviderModels: vi.fn(),
-}))
+vi.mock('../providers/registry', { spy: true })
 vi.mock('./networkProxy', () => ({ getProxySetting: async () => ({ mode: 'system', url: '' }), setProxySetting: vi.fn() }))
 vi.mock('./imageCache', () => ({ ensureImageCached: vi.fn(), ensureImageDimensionsCached: mocks.dimensions }))
 vi.mock('./syncStateStorage', () => ({ recordSyncDeletion: mocks.recordSyncDeletion }))
@@ -146,11 +144,18 @@ describe('CLI 供应商模型列表', () => {
     expect(state.settings.activeProfileId).toBe('seedream')
   })
 
-  it('部署代理不可用时直连供应商，即使导入的配置启用了代理', async () => {
-    state.settings.profiles[0].apiProxy = true
-    vi.mocked(fetchProviderModels).mockResolvedValueOnce([])
+  it('桌面端直连供应商，即使导入的配置启用了代理', async () => {
+    vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
+    const tauri = vi.spyOn(platform, 'isTauri', 'get').mockReturnValue(true)
+    const fetch = vi.spyOn(platform, 'apiFetch').mockResolvedValue(Response.json({ data: [] }))
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+      tauri.mockRestore()
+      fetch.mockRestore()
+    })
+    Object.assign(state.settings.profiles[0], { baseUrl: 'https://example.com', apiProxy: true })
     await send('fetch_profile_models', { id: 'gpt' })
-    expect(fetchProviderModels).toHaveBeenCalledWith(expect.objectContaining({ apiProxy: true }), false, expect.any(AbortSignal), undefined)
+    expect(fetch).toHaveBeenCalledWith('https://example.com/v1/models', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('等待期间切换接口模式时保留新的文本模型列表', async () => {
@@ -295,6 +300,43 @@ describe('CLI Seedream dimensions', () => {
     expect(state.params).toMatchObject({ size: expected, aspect_ratio: 'auto' })
   })
 
+  it('Seedream 按比例使用 4K 后，size auto 回退到 2K', async () => {
+    const params = { aspect_ratio: '16:9', resolution: '4K' }
+    await send('generate_image', { prompt: '测试', ...params })
+    expect(mocks.submitTask.mock.lastCall?.[0].input.prepared.params).toMatchObject({ ...params, size: '3840x2160' })
+    const query = (await send('get_parameters', { size: 'auto' })).result.data.profiles[0].models[0]
+    expect(query.unavailable_reason).toBeUndefined()
+    expect(query.parameters.size.value).toBe('2K')
+    const reply = await send('update_settings', { params: { size: 'auto' } })
+    expect(reply.error).toBeUndefined()
+    expect(state.params).toMatchObject({ size: '2K', aspect_ratio: 'auto', resolution: '2K' })
+  })
+
+  it.each([{ all: true }, { profile_id: 'seedream' }])('从 Gemini 自动比例 4K 草稿查询 Seedream 时回退到 2K：%o', async (args) => {
+    const gemini = createDefaultOpenAIProfile({ id: 'gemini', provider: 'google', model: 'gemini-3.1-flash-image-preview' })
+    state.settings = normalizeSettings({ profiles: [gemini, ...state.settings.profiles], activeProfileId: 'gemini' })
+    state.params = { ...DEFAULT_PARAMS, aspect_ratio: 'auto', resolution: '4K' }
+    const query = await send('get_parameters', args)
+    const model = query.result.data.profiles.find((item: { id: string }) => item.id === 'seedream').models[0]
+    expect(model.unavailable_reason).toBeUndefined()
+    expect(model.parameters).toMatchObject({ aspect_ratio: { value: 'auto' }, resolution: { value: '2K' }, size: { value: '2K' } })
+    expect(state.params.resolution).toBe('4K')
+  })
+
+  it('仅切换到自动比例时同步回退 Seedream 档位和尺寸', async () => {
+    state.params = { ...DEFAULT_PARAMS, aspect_ratio: '16:9', resolution: '4K', size: '3840x2160' }
+    const reply = await send('update_settings', { params: { aspect_ratio: 'auto' } })
+    expect(reply.error).toBeUndefined()
+    expect(state.params).toMatchObject({ aspect_ratio: 'auto', resolution: '2K', size: '2K' })
+  })
+
+  it('仅切换到固定比例时同步写入 Seedream 具体宽高', async () => {
+    state.params = { ...DEFAULT_PARAMS, aspect_ratio: 'auto', resolution: '2K', size: '2K' }
+    const reply = await send('update_settings', { params: { aspect_ratio: '16:9' } })
+    expect(reply.error).toBeUndefined()
+    expect(state.params).toMatchObject({ aspect_ratio: '16:9', resolution: '2K', size: '2730x1536' })
+  })
+
   it('preserves the current custom mode if no size is supplied', async () => {
     state.params = { ...DEFAULT_PARAMS, size: '1281x721', aspect_ratio: 'custom' }
     await send('update_settings', { params: { output_format: 'jpeg' } })
@@ -307,10 +349,17 @@ describe('CLI Seedream dimensions', () => {
     expect(state.params.aspect_ratio).toBeUndefined()
   })
 
-  it('rejects an invalid Seedream size before submitting', async () => {
-    const reply = await send('generate_image', { prompt: '测试', size: '4K' })
-    const query = await send('get_parameters', { all: true, size: '4K' })
-    expect(reply.error).toContain('Seedream size')
+  it('无效尺寸提示仅列出 Seedream 原生档位', async () => {
+    const reply = await send('generate_image', { prompt: '测试', size: '3K' })
+    expect(reply.error).toContain('Seedream size 必须是 auto、1K、1.5K、2K 或正整数宽高')
+    expect(mocks.submitTask).not.toHaveBeenCalled()
+  })
+
+  it.each([{ size: '4K' }, { resolution: '4K' }, { aspect_ratio: 'auto', resolution: '4K' }])('自动比例拒绝显式 4K：%o', async (args) => {
+    const reply = await send('generate_image', { prompt: '测试', ...args })
+    const query = await send('get_parameters', { all: true, ...args })
+    expect(reply.error).toBe('自动比例不支持 4K 分辨率')
+    expect((await send('update_settings', { params: args })).error).toBe(reply.error)
     expect(query.result.data.profiles.find((item: { id: string }) => item.id === 'seedream').models[0].unavailable_reason).toBe(reply.error)
     expect(mocks.submitTask).not.toHaveBeenCalled()
   })
@@ -377,7 +426,7 @@ describe('CLI 比例与档位', () => {
     expect(reply.error).toContain('4K、8K')
   })
 
-  it.each([{ aspect_ratio: '不合法' }, { resolution: '4K' }, { size: '1024x1024', resolution: '2K' }])('无效尺寸设置不修改参数：%s', async (params) => {
+  it.each([{ aspect_ratio: '不合法' }, { resolution: '' }, { resolution: '4K' }, { size: '1024x1024', resolution: '2K' }])('无效尺寸设置不修改参数：%s', async (params) => {
     const original = { ...state.params }
     const reply = await send('update_settings', { params })
     expect(reply.error).toBeTruthy()
@@ -655,7 +704,7 @@ describe('CLI 参数查询', () => {
     expect(result.models[0]).toMatchObject({
       model: 'doubao-seedream-5-5-261028', size_mode: 'seedream', reference_images: { max: 10 }, mask: { enabled: false },
       parameters: {
-        resolution: { value: '2K', enabled: true, options: [{ value: '1K' }, { value: '1.5K' }, { value: '2K' }] },
+        resolution: { value: '2K', enabled: true, options: [{ value: '1K' }, { value: '1.5K' }, { value: '2K' }, { value: '4K', enabled: false, disabled_reason: '自动比例不支持 4K 分辨率' }] },
         quality: { visible: false, enabled: false }, n: { min: 1, max: 10 }, watermark: { value: false },
       },
     })
@@ -945,6 +994,14 @@ describe('CLI 任务结果', () => {
     ])
   })
 
+  it('按历史任务的模型识别 Seedream 4K 成图', async () => {
+    state.tasks[0].apiProvider = 'fal'
+    state.tasks[0].apiModel = 'bytedance/seedream/v5.5/text-to-image'
+    mocks.dimensions.mockResolvedValueOnce({ width: 3840, height: 2160 })
+    const reply = await send('list_history', {})
+    expect(reply.result.data.tasks[0].outputs[0]).toMatchObject({ aspect_ratio: '16:9', resolution: '4K' })
+  })
+
   it('历史区分待恢复任务和最终失败', async () => {
     const pending = { ...state.tasks[0], status: 'error' as const, outputImages: [], outputErrors: undefined, apiProvider: 'custom-example', customTaskId: 'example-id', customRecoverable: true }
     state.tasks = [pending, { ...pending, id: 'example-failed', customRecoverable: false }]
@@ -1006,6 +1063,12 @@ describe('CLI 参考图数量校验', () => {
 })
 
 describe('CLI API 配置与服务商管理', () => {
+  it('通过设置接口读写首页模型列表的全局偏好', async () => {
+    const saved = await send('update_settings', { settings: { showAllProfilesInModelList: true } })
+    expect(saved.result.data.settings.showAllProfilesInModelList).toBe(true)
+    expect((await send('get_settings', {})).result.data.settings.showAllProfilesInModelList).toBe(true)
+  })
+
   it('save_api_profile 支持修改 showInModelList 并拒绝不可写字段', async () => {
     const enabled = await send('save_api_profile', { id: 'gpt', profile: { showInModelList: true } })
     expect(enabled.error).toBeUndefined()
